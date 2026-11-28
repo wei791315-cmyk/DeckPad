@@ -1,0 +1,92 @@
+# Builds an unsigned DeckPad IPA on GitHub's Apple Silicon xcode-27 runner and attaches it as an artifact.
+# Uses the pinned upstream Madeira/Porthole prebuilt engine pack (Wine + FEX-Emu + DXMT + D3D12) verified by SHA-256,
+# so cloud compilation only compiles DeckPad's SwiftUI app layer (~3-5 minutes).
+name: Build DeckPad IPA
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deckpad-build-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  ENGINE_PACK_REPO: ${{ vars.ENGINE_PACK_REPO || 'tylerkaska112/PortHole' }}
+jobs:
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve pinned engine pack
+        id: pack
+        run: |
+          id="$(sed -n 's/^PORTHOLE_ENGINE_ID *= *//p' app/Config/Engine.xcconfig | tr -d '[:space:]')"
+          read -r sha name < docs/ENGINE_PACK.sha256
+          [ "$name" = "engine-pack-$id.tar.gz" ] || { echo "::error::docs/ENGINE_PACK.sha256 mismatch for $id"; exit 1; }
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$(sed -n 's/^ *MARKETING_VERSION: *\([0-9.]*\).*/\1/p' app/project.yml)-$(sed -n 's/^ *CURRENT_PROJECT_VERSION: *\([0-9]*\).*/\1/p' app/project.yml)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore cached engine pack
+        id: packcache
+        uses: actions/cache@v4
+        with:
+          path: engine-pack
+          key: engine-pack-${{ steps.pack.outputs.sha }}
+
+      - name: Download prebuilt Madeira engine pack
+        if: steps.packcache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p engine-pack
+          gh release download "engine-${{ steps.pack.outputs.id }}" --repo "$ENGINE_PACK_REPO" --pattern "${{ steps.pack.outputs.name }}" --dir engine-pack
+
+      - name: Verify SHA-256 and unpack engine pack
+        run: |
+          echo "${{ steps.pack.outputs.sha }}  engine-pack/${{ steps.pack.outputs.name }}" | shasum -a 256 -c -
+          tar -xzf "engine-pack/${{ steps.pack.outputs.name }}" -C app RuntimeStage DaveStage
+          mkdir -p vendor/Madeira
+          tmp="$(mktemp -d)"
+          tar -xzf "engine-pack/${{ steps.pack.outputs.name }}" -C "$tmp" engine-headers
+          cp -R "$tmp/engine-headers/." vendor/Madeira/
+
+      - name: Restore cached StikJIT
+        uses: actions/cache@v4
+        with:
+          path: app/Vendor
+          key: stikjit-${{ hashFiles('tools/prepare_stikjit.py') }}
+
+      - name: Prepare StikJIT 1.5.0
+        run: '[ -d app/Vendor/StikJIT.xcframework ] || python3 tools/prepare_stikjit.py'
+
+      - name: Generate Xcode project
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          cd app && xcodegen generate
+
+      - name: Build DeckPad.app (Release, unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild build -project app/Porthole.xcodeproj -scheme Porthole -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/DD CODE_SIGNING_ALLOWED=NO | tail -n 40
+
+      - name: Package and verify DeckPad IPA
+        run: |
+          mkdir -p out
+          chmod +x tools/*.sh tools/*.py
+          tools/package_app.sh build/DD/Build/Products/Release-iphoneos/Porthole.app "out/DeckPad-${{ steps.pack.outputs.version }}-unsigned.ipa"
+          tools/audit_ipa.sh "out/DeckPad-${{ steps.pack.outputs.version }}-unsigned.ipa" --private
+
+      - name: Upload DeckPad IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeckPad-${{ steps.pack.outputs.version }}-unsigned
+          path: out/DeckPad-*.ipa
+          retention-days: 14
+          if-no-files-found: error

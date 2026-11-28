@@ -1,0 +1,19 @@
+// DeckPad — Independent iPad Pro Steam Local Gaming App Build Configuration
+
+// The app's bundle id. Extensions add ".jithelper", ".tunnel", ".activity", and ".MemoryHost".
+PORTHOLE_BUNDLE_ID = com.deckpad.ipad
+
+// Dedicated Keychain service and iPad Files storage folder for DeckPad.
+PORTHOLE_KEYCHAIN_SERVICE = com.deckpad.ipad.secrets
+PORTHOLE_STORAGE_FOLDER = DeckPad
+
+// No external community hub by default (100% local / private).
+PORTHOLE_HUB_URL =
+PORTHOLE_SOURCE_URL =
+PORTHOLE_HUB_APP_ID = deckpad
+PORTHOLE_RELEASE_KEY =
+
+// Pinned Madeira + Porthole prebuilt runtime engine pack.
+#include "Engine.xcconfig"
+
+#include? "Local.xcconfig"

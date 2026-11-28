@@ -1,0 +1,19 @@
+--- a/app/Runtime/WineProcessBridge.m
++++ b/app/Runtime/WineProcessBridge.m
+@@ -2190,9 +2190,15 @@
+                 NSString *vcrtDocsSource = [NSSearchPathForDirectoriesInDomains(
+                     NSDocumentDirectory, NSUserDomainMask, YES).firstObject
+                     stringByAppendingPathComponent:@"vcruntime"];
++                /* Porthole: the runtime the person downloaded from Microsoft (VCRuntimeInstaller) is used first when it is there; it is only ever put in
++                 * place whole, so the presence of vcruntime140.dll means all 12 files. */
++                NSString *vcrtDownloaded = [[[NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES) firstObject]
++                    stringByAppendingPathComponent:@"Porthole"] stringByAppendingPathComponent:@"x86_64-vcruntime"];
++                NSArray *vcrtDirs = [fm fileExistsAtPath:[vcrtDownloaded stringByAppendingPathComponent:@"vcruntime140.dll"]]
++                    ? @[vcrtDownloaded, vcrtDocsSource, vcrtBundleSource] : @[vcrtDocsSource, vcrtBundleSource];
+                 NSMutableArray *vcrtNames = [NSMutableArray array];
+                 NSMutableDictionary *vcrtHome = [NSMutableDictionary dictionary];
+-                for (NSString *dir in @[vcrtDocsSource, vcrtBundleSource]) {
++                for (NSString *dir in vcrtDirs) {
+                     for (NSString *f in [fm contentsOfDirectoryAtPath:dir error:nil]) {
+                         /* Skip anything that is not a DLL. Without this the
+                          * placeholder README.txt that has to exist for Xcode's

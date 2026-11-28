@@ -1,0 +1,545 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// DeckPad — 13-inch iPad Pro Big-Picture-Inspired Home & Library View
+import SwiftUI
+
+struct DeckPadHomeView: View {
+    let metrics: DeckPadMetrics
+    let onOpenSteam: () -> Void
+    let onOpenSystem: () -> Void
+    let onOpenSetup: () -> Void
+    let onAddLocal: () -> Void
+
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var session: SessionController
+    @Environment(AppRouter.self) private var router
+
+    @ObservedObject private var steam = SteamStore.shared
+    @ObservedObject private var drive = ExternalLibrary.shared
+    @ObservedObject private var controllers = SteamControllers.shared
+    @State private var vcRuntime = VCRuntimeInstaller.shared
+
+    @State private var selectedID: UUID?
+    @State private var searchText = ""
+    @State private var filter: LibraryFilter = .all
+
+    enum LibraryFilter: String, CaseIterable, Identifiable {
+        case all = "全部游戏"
+        case steam = "Steam 游戏"
+        case local = "本地导入"
+        var id: String { rawValue }
+    }
+
+    private var sortedGames: [Game] {
+        model.games.enumerated()
+            .filter { !drive.isAway($0.element) }
+            .sorted {
+                let a = $0.element.lastPlayed ?? .distantPast
+                let b = $1.element.lastPlayed ?? .distantPast
+                return a != b ? a > b : $0.offset < $1.offset
+            }
+            .map(\.element)
+    }
+
+    private var filteredGames: [Game] {
+        sortedGames.filter { game in
+            switch filter {
+            case .all: break
+            case .steam: if game.steamAppID == nil && game.dockAppID == nil { return false }
+            case .local: if game.steamAppID != nil || game.dockAppID != nil { return false }
+            }
+            let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if q.isEmpty { return true }
+            return game.name.localizedCaseInsensitiveContains(q)
+        }
+    }
+
+    private var spotlightGame: Game? {
+        if let selectedID, let found = filteredGames.first(where: { $0.id == selectedID }) { return found }
+        return filteredGames.first ?? sortedGames.first
+    }
+
+    var body: some View {
+        @Bindable var router = router
+        NavigationStack(path: $router.homePath) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 26) {
+                    statusNoticesRibbon
+
+                    if let featured = spotlightGame {
+                        heroSpotlightCard(featured)
+                        libraryControlsRow
+                        libraryGridSection
+                    } else {
+                        emptyOnboardingHero
+                    }
+                }
+                .padding(.horizontal, metrics.horizontalPadding)
+                .padding(.top, 20)
+                .padding(.bottom, 40)
+            }
+            .scrollIndicators(.hidden)
+            .background(Color.clear)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: UUID.self) { id in
+                GamePage(gameID: id)
+            }
+            .containerBackground(for: .navigation) { Color.clear }
+        }
+        .onAppear {
+            session.refreshJIT()
+            if selectedID == nil { selectedID = sortedGames.first?.id }
+        }
+        .task(id: model.games.map(\.id)) {
+            await controllers.refresh(ids: model.games.compactMap { $0.steamAppID ?? $0.dockAppID })
+        }
+    }
+
+    // MARK: - Runtime & Readiness Notices
+
+    @ViewBuilder
+    private var statusNoticesRibbon: some View {
+        VStack(spacing: 10) {
+            if let wait = session.jitWaitMessage, !session.launchOverlayActive {
+                noticeBanner(
+                    icon: "hourglass",
+                    tint: DeckPadTheme.cyan,
+                    title: "正在等待激活 JIT",
+                    detail: wait,
+                    actionTitle: "取消",
+                    action: { session.dismiss() }
+                )
+            }
+
+            if case .failed(let msg) = session.state, !session.launchOverlayActive {
+                noticeBanner(
+                    icon: "exclamationmark.triangle.fill",
+                    tint: DeckPadTheme.crimson,
+                    title: "游戏启动失败",
+                    detail: msg,
+                    actionTitle: "知道了",
+                    action: { session.dismiss() }
+                )
+            }
+
+            if session.restartNeeded && !session.isActive && session.state != .running {
+                noticeBanner(
+                    icon: "arrow.clockwise.circle.fill",
+                    tint: DeckPadTheme.amber,
+                    title: "切换下一款游戏前需重启 DeckPad",
+                    detail: "由于 iPadOS 单进程限制，退出当前游戏后请上滑关闭并重新打开 DeckPad 再启动另一款游戏，存档与设置均会保留。",
+                    actionTitle: nil,
+                    action: nil
+                )
+            }
+
+            if !vcRuntime.available {
+                noticeBanner(
+                    icon: "shippingbox.fill",
+                    tint: DeckPadTheme.amber,
+                    title: vcRuntime.busy ? "正在下载微软 Visual C++ 运行库..." : "建议安装微软 Visual C++ 运行库（约 25 MB）",
+                    detail: "大量 Steam 游戏依赖官方 VC++ 运行库才能正常启动，点击右侧直接从微软官方下载并校验。",
+                    actionTitle: vcRuntime.busy ? nil : "一键下载",
+                    action: { Task { await vcRuntime.install() } }
+                )
+            }
+        }
+    }
+
+    private func noticeBanner(
+        icon: String,
+        tint: Color,
+        title: String,
+        detail: String,
+        actionTitle: String?,
+        action: (() -> Void)?
+    ) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 36, height: 36)
+                .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(DeckPadTheme.textPrimary)
+                Text(detail)
+                    .font(.system(size: 12))
+                    .foregroundStyle(DeckPadTheme.textSecondary)
+                    .lineLimit(2)
+            }
+
+            Spacer(minLength: 12)
+
+            if let actionTitle, let action {
+                Button(action: action) {
+                    Text(actionTitle)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(tint, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(DeckPadTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(tint.opacity(0.38), lineWidth: 1))
+    }
+
+    // MARK: - Big-Picture Hero Spotlight (13-inch iPad Pro OLED)
+
+    private func heroSpotlightCard(_ game: Game) -> some View {
+        let isSteamGame = game.dockAppID != nil || game.steamAppID != nil
+        let isLaunching = session.isActive && session.game?.id == game.id
+
+        return ZStack(alignment: .bottomLeading) {
+            DeckPadArtworkView(gameID: game.id, kind: .hero, fallbackTitle: game.name)
+                .frame(maxWidth: .infinity)
+                .frame(height: metrics.heroHeight)
+
+            // Cinematic console dark vignette for crystal-clear typography
+            LinearGradient(
+                colors: [
+                    Color.black.opacity(0.10),
+                    Color.black.opacity(0.35),
+                    Color(red: 0.03, green: 0.05, blue: 0.09).opacity(0.95)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            LinearGradient(
+                colors: [
+                    Color(red: 0.03, green: 0.05, blue: 0.09).opacity(0.88),
+                    Color.clear
+                ],
+                startPoint: .leading,
+                endPoint: .center
+            )
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 8) {
+                    badgePill(
+                        text: isSteamGame ? (game.launchDirect == true ? "Steam · 直启模式" : "Steam 本地运行") : "本地 Windows 游戏",
+                        symbol: isSteamGame ? "cloud.fill" : "desktopcomputer",
+                        tint: DeckPadTheme.cyan
+                    )
+                    if let level = controllers.level(for: game.steamAppID ?? game.dockAppID) {
+                        badgePill(text: level == .full ? "完整手柄支持" : "部分手柄支持", symbol: "gamecontroller.fill", tint: DeckPadTheme.emerald)
+                    }
+                    badgePill(text: "DXMT / Metal", symbol: "bolt.fill", tint: DeckPadTheme.indigo)
+                }
+
+                Text(game.name)
+                    .font(.system(size: metrics.isIPadPro13Landscape ? 42 : 30, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .lineLimit(2)
+
+                HStack(spacing: 16) {
+                    Label(DeckPadFormat.lastPlayed(game.lastPlayed), systemImage: "clock")
+                    Label(DeckPadFormat.playtime(game.playSeconds), systemImage: "timer")
+                }
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(DeckPadTheme.textSecondary)
+
+                HStack(spacing: 14) {
+                    Button {
+                        session.start(game)
+                    } label: {
+                        HStack(spacing: 10) {
+                            if isLaunching {
+                                ProgressView().tint(.black)
+                            } else {
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 16, weight: .bold))
+                            }
+                            Text(isLaunching ? "正在启动引擎..." : "立即启动")
+                                .font(.system(size: 16, weight: .bold))
+                        }
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, 14)
+                        .background(DeckPadTheme.accentGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .shadow(color: DeckPadTheme.cyan.opacity(0.35), radius: 14, y: 6)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isLaunching)
+
+                    Button {
+                        router.homePath.append(game.id)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "slider.horizontal.3")
+                            Text("游戏设置与云存档")
+                        }
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 14)
+                        .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, 4)
+            }
+            .padding(metrics.isIPadPro13Landscape ? 34 : 22)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(0.45), radius: 22, y: 12)
+    }
+
+    private func badgePill(text: String, symbol: String, tint: Color) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).font(.system(size: 11, weight: .bold))
+            Text(text).font(.system(size: 12, weight: .semibold))
+        }
+        .foregroundStyle(tint)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(tint.opacity(0.16), in: Capsule())
+        .overlay(Capsule().strokeBorder(tint.opacity(0.35), lineWidth: 1))
+    }
+
+    // MARK: - Search & Filter Controls
+
+    private var libraryControlsRow: some View {
+        HStack(spacing: 14) {
+            Text("我的游戏库 (\(filteredGames.count))")
+                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+
+            HStack(spacing: 6) {
+                ForEach(LibraryFilter.allCases) { item in
+                    let active = filter == item
+                    Button { filter = item } label: {
+                        Text(item.rawValue)
+                            .font(.system(size: 13, weight: active ? .bold : .medium))
+                            .foregroundStyle(active ? .black : DeckPadTheme.textSecondary)
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 7)
+                            .background(active ? DeckPadTheme.cyan : Color.white.opacity(0.08), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(DeckPadTheme.textMuted)
+                TextField("搜索已安装游戏...", text: $searchText)
+                    .textFieldStyle(.plain)
+                    .foregroundStyle(.white)
+                    .frame(width: metrics.isCompact ? 130 : 220)
+                if !searchText.isEmpty {
+                    Button { searchText = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(DeckPadTheme.textMuted)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(DeckPadTheme.cardSurface, in: Capsule())
+            .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+        }
+    }
+
+    // MARK: - Adaptive 4-Column iPad Pro 13" Game Shelf
+
+    private var libraryGridSection: some View {
+        let columns = Array(
+            repeating: GridItem(.flexible(), spacing: metrics.gridSpacing),
+            count: metrics.gridColumns
+        )
+        return LazyVGrid(columns: columns, spacing: metrics.gridSpacing) {
+            ForEach(filteredGames) { game in
+                gameTile(game)
+            }
+        }
+    }
+
+    private func gameTile(_ game: Game) -> some View {
+        let focused = spotlightGame?.id == game.id
+        return VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .topTrailing) {
+                DeckPadArtworkView(gameID: game.id, kind: .header, fallbackTitle: game.name)
+                    .aspectRatio(460.0 / 215.0, contentMode: .fill)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
+
+                if focused {
+                    HStack(spacing: 6) {
+                        Button { session.start(game) } label: {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(.black)
+                                .padding(8)
+                                .background(DeckPadTheme.cyan, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+
+                        Button { router.homePath.append(game.id) } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(8)
+                                .background(Color.black.opacity(0.65), in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(10)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(game.name)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                HStack(spacing: 8) {
+                    Text(DeckPadFormat.playtime(game.playSeconds))
+                        .font(.system(size: 12))
+                        .foregroundStyle(DeckPadTheme.textSecondary)
+                        .lineLimit(1)
+                    Spacer()
+                    if game.dockAppID != nil || game.steamAppID != nil {
+                        Text("Steam")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(DeckPadTheme.cyan)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(DeckPadTheme.cyan.opacity(0.16), in: Capsule())
+                    }
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(DeckPadTheme.cardSurface)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(focused ? DeckPadTheme.strokeFocus : DeckPadTheme.strokeSubtle, lineWidth: focused ? 2.2 : 1)
+        )
+        .shadow(color: focused ? DeckPadTheme.cyan.opacity(0.28) : .black.opacity(0.25), radius: focused ? 14 : 8, y: 6)
+        .scaleEffect(focused ? 1.015 : 1.0)
+        .animation(.spring(response: 0.22, dampingFraction: 0.8), value: focused)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if selectedID == game.id {
+                router.homePath.append(game.id)
+            } else {
+                selectedID = game.id
+            }
+        }
+        .contextMenu {
+            Button { session.start(game) } label: { Label("立即启动", systemImage: "play.fill") }
+            Button { router.homePath.append(game.id) } label: { Label("游戏详情与设置", systemImage: "slider.horizontal.3") }
+        }
+    }
+
+    // MARK: - First-Launch Empty Console Stage (13-inch iPad Pro)
+
+    private var emptyOnboardingHero: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: 14) {
+                badgePill(text: "iPad Pro 13 英寸 M5 专属本地主机", symbol: "cpu.fill", tint: DeckPadTheme.cyan)
+                Text("欢迎使用 DeckPad")
+                    .font(.system(size: metrics.isIPadPro13Landscape ? 46 : 32, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                Text("无需远程串流，直接在 iPad Pro 本地运行你的 Steam Windows 游戏。内置 FEX-Emu、Wine ARM64EC 与 DXMT Metal 硬件加速，支持手柄、键鼠与触控操作。")
+                    .font(.system(size: 16))
+                    .foregroundStyle(DeckPadTheme.textSecondary)
+                    .frame(maxWidth: 720, alignment: .leading)
+            }
+            .padding(metrics.isIPadPro13Landscape ? 36 : 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                ZStack(alignment: .trailing) {
+                    DeckPadTheme.cardElevated
+                    Circle()
+                        .fill(DeckPadTheme.cyan.opacity(0.18))
+                        .frame(width: 340, height: 340)
+                        .blur(radius: 60)
+                        .offset(x: 90, y: -40)
+                }
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+
+            let cols = Array(repeating: GridItem(.flexible(), spacing: 18), count: metrics.isCompact ? 1 : 3)
+            LazyVGrid(columns: cols, spacing: 18) {
+                actionCard(
+                    symbol: "qrcode",
+                    tint: DeckPadTheme.cyan,
+                    title: "1. 登录 Steam 同步库",
+                    subtitle: "扫码或账号登录你的 Steam，直接将已购游戏下载到 iPad Pro 本地。",
+                    cta: "前往 Steam 库",
+                    action: onOpenSteam
+                )
+                actionCard(
+                    symbol: "bolt.shield.fill",
+                    tint: DeckPadTheme.emerald,
+                    title: "2. 激活 JIT 与运行库",
+                    subtitle: "完成一次性配对与微软 VC++ 运行库安装，释放 M5 全速转译性能。",
+                    cta: "打开配置向导",
+                    action: onOpenSetup
+                )
+                actionCard(
+                    symbol: "folder.badge.plus",
+                    tint: DeckPadTheme.indigo,
+                    title: "3. 导入本地游戏",
+                    subtitle: "也可从「文件」App 直接导入已有 Windows 游戏目录或 .exe 安装包。",
+                    cta: "添加本地游戏",
+                    action: onAddLocal
+                )
+            }
+        }
+    }
+
+    private func actionCard(symbol: String, tint: Color, title: String, subtitle: String, cta: String, action: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Image(systemName: symbol)
+                .font(.system(size: 24, weight: .bold))
+                .foregroundStyle(tint)
+                .frame(width: 48, height: 48)
+                .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            Text(title)
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(.white)
+            Text(subtitle)
+                .font(.system(size: 13))
+                .foregroundStyle(DeckPadTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button(action: action) {
+                HStack {
+                    Text(cta).font(.system(size: 14, weight: .bold))
+                    Spacer()
+                    Image(systemName: "arrow.right")
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+                .background(tint.opacity(0.24), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tint.opacity(0.45), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, minHeight: 220, alignment: .topLeading)
+        .background(DeckPadTheme.cardSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+    }
+}
