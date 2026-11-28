@@ -319,7 +319,7 @@ struct DeckPadRootView: View {
         }
         .padding(4)
         .background(Color.black.opacity(0.32), in: Capsule())
-        .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+        .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
     }
 
     private func navigationPill(tab: DeckPadTab, metrics: DeckPadMetrics) -> some View {
@@ -382,7 +382,8 @@ struct DeckPadRootView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .background(DeckPadTheme.cardSurface, in: Capsule())
-                    .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+                    .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
@@ -408,7 +409,8 @@ struct DeckPadRootView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .background(DeckPadTheme.cardSurface, in: Capsule())
-                    .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+                    .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
@@ -419,7 +421,8 @@ struct DeckPadRootView: View {
                     .foregroundStyle(.white)
                     .frame(width: 34, height: 34)
                     .background(DeckPadTheme.cardElevated, in: Circle())
-                    .overlay(Circle().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+                    .overlay(Circle().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("添加游戏")

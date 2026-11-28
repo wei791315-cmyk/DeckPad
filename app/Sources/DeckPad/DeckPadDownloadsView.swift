@@ -63,7 +63,7 @@ struct DeckPadDownloadsView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 80)
                     .background(DeckPadTheme.cardSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
                 } else {
                     ForEach(items) { item in
                         downloadCard(item)
@@ -138,7 +138,7 @@ struct DeckPadDownloadsView: View {
         }
         .padding(18)
         .background(DeckPadTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
     }
 
     private func statusLabel(_ item: DownloadItem) -> String {

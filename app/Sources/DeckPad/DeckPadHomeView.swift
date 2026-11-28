@@ -132,17 +132,88 @@ struct DeckPadHomeView: View {
                 )
             }
 
-            if !vcRuntime.available {
-                noticeBanner(
-                    icon: "shippingbox.fill",
-                    tint: DeckPadTheme.amber,
-                    title: vcRuntime.busy ? "正在下载微软 Visual C++ 运行库..." : "建议安装微软 Visual C++ 运行库（约 25 MB）",
-                    detail: "大量 Steam 游戏依赖官方 VC++ 运行库才能正常启动，点击右侧直接从微软官方下载并校验。",
-                    actionTitle: vcRuntime.busy ? nil : "一键下载",
-                    action: { Task { await vcRuntime.install() } }
-                )
+            if !vcRuntime.available || vcRuntime.busy {
+                vcRuntimeNoticeCard
             }
         }
+    }
+
+    private var vcRuntimeNoticeCard: some View {
+        let state = vcRuntime.state
+        var title = "建议安装微软 Visual C++ 运行库（约 25 MB）"
+        var detail = "大量 Steam 游戏依赖官方 VC++ 运行库才能正常启动，点击右侧直接从微软官方下载并校验。"
+        var progress: Double? = nil
+        var failed = false
+        switch state {
+        case .downloading(let fraction):
+            title = "正在下载微软 Visual C++ 运行库（\(Int((fraction * 100).rounded()))%）"
+            detail = "正在从微软官方服务器下载 VC_redist.x64.exe 并校验 SHA-256，请保持网络畅通..."
+            progress = fraction
+        case .unpacking:
+            title = "正在校验并解压微软 Visual C++ 运行库..."
+            detail = "正在提取并校验 12 个官方运行库 DLL，即将完成。"
+        case .failed(let message):
+            title = "微软 Visual C++ 运行库下载失败"
+            detail = "失败原因：\(message)（请检查网络或开启代理后点击右侧重试）"
+            failed = true
+        case .idle:
+            break
+        }
+        let tint: Color = failed ? DeckPadTheme.crimson : DeckPadTheme.amber
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
+                Image(systemName: failed ? "exclamationmark.triangle.fill" : "shippingbox.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 36, height: 36)
+                    .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(DeckPadTheme.textPrimary)
+                    Text(detail)
+                        .font(.system(size: 12))
+                        .foregroundStyle(DeckPadTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 12)
+
+                if vcRuntime.busy {
+                    ProgressView()
+                        .tint(tint)
+                        .padding(.horizontal, 12)
+                } else {
+                    Button {
+                        Task { await VCRuntimeInstaller.shared.install() }
+                    } label: {
+                        Text(failed ? "重试下载" : "一键下载")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 9)
+                            .background(tint, in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            if let progress {
+                ProgressView(value: progress)
+                    .tint(tint)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(DeckPadTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(tint.opacity(0.38), lineWidth: 1)
+                .allowsHitTesting(false)
+        )
     }
 
     private func noticeBanner(
@@ -180,6 +251,7 @@ struct DeckPadHomeView: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                         .background(tint, in: Capsule())
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
@@ -187,7 +259,11 @@ struct DeckPadHomeView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .background(DeckPadTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(tint.opacity(0.38), lineWidth: 1))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(tint.opacity(0.38), lineWidth: 1)
+                .allowsHitTesting(false)
+        )
     }
 
     // MARK: - Big-Picture Hero Spotlight (13-inch iPad Pro OLED)
@@ -281,7 +357,7 @@ struct DeckPadHomeView: View {
                         .padding(.horizontal, 22)
                         .padding(.vertical, 14)
                         .background(Color.white.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 1).allowsHitTesting(false))
                     }
                     .buttonStyle(.plain)
                 }
@@ -293,6 +369,7 @@ struct DeckPadHomeView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1)
+                .allowsHitTesting(false)
         )
         .shadow(color: .black.opacity(0.45), radius: 22, y: 12)
     }
@@ -306,7 +383,7 @@ struct DeckPadHomeView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(tint.opacity(0.16), in: Capsule())
-        .overlay(Capsule().strokeBorder(tint.opacity(0.35), lineWidth: 1))
+        .overlay(Capsule().strokeBorder(tint.opacity(0.35), lineWidth: 1).allowsHitTesting(false))
     }
 
     // MARK: - Search & Filter Controls
@@ -351,7 +428,7 @@ struct DeckPadHomeView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .background(DeckPadTheme.cardSurface, in: Capsule())
-            .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+            .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
         }
     }
 
@@ -431,6 +508,7 @@ struct DeckPadHomeView: View {
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(focused ? DeckPadTheme.strokeFocus : DeckPadTheme.strokeSubtle, lineWidth: focused ? 2.2 : 1)
+                .allowsHitTesting(false)
         )
         .shadow(color: focused ? DeckPadTheme.cyan.opacity(0.28) : .black.opacity(0.25), radius: focused ? 14 : 8, y: 6)
         .scaleEffect(focused ? 1.015 : 1.0)
@@ -476,7 +554,7 @@ struct DeckPadHomeView: View {
                 }
             )
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
 
             let cols = Array(repeating: GridItem(.flexible(), spacing: 18), count: metrics.isCompact ? 1 : 3)
             LazyVGrid(columns: cols, spacing: 18) {
@@ -533,13 +611,14 @@ struct DeckPadHomeView: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
                 .background(tint.opacity(0.24), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tint.opacity(0.45), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(tint.opacity(0.45), lineWidth: 1).allowsHitTesting(false))
+                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
             .buttonStyle(.plain)
         }
         .padding(22)
         .frame(maxWidth: .infinity, minHeight: 220, alignment: .topLeading)
         .background(DeckPadTheme.cardSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
     }
 }

@@ -13,6 +13,23 @@ struct DeckPadSteamView: View {
     @State private var password = ""
     @State private var guardCode = ""
     @State private var confirmSignOut = false
+    @State private var passwordSubmitting = false
+
+    private func friendlySteamError(_ raw: String) -> String {
+        if raw.contains("error 9") {
+            return "Steam 返回错误 9（当前扫码或登录会话已失效/超时）：请确保手机和 iPad 代理畅通后点「刷新二维码」，或直接在右侧用 Steam 登录名与密码登录。"
+        }
+        if raw.contains("username or password is not right") {
+            return "Steam 提示账户名或密码不正确（注意需填写登录账户名，而非个人资料昵称）。"
+        }
+        if raw.contains("limiting sign-in attempts") {
+            return "登录尝试过于频繁，请等待几分钟后再试。"
+        }
+        if raw.contains("could not be reached") || raw.contains("No internet") {
+            return "暂时无法连接 Steam 服务器：\(raw)（建议将小火箭切换为「代理」模式后重试）。"
+        }
+        return raw
+    }
 
     var body: some View {
         if store.signedIn {
@@ -119,7 +136,10 @@ struct DeckPadSteamView: View {
                 if let err = signIn.signInError {
                     HStack(spacing: 10) {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(DeckPadTheme.crimson)
-                        Text(err).font(.system(size: 13)).foregroundStyle(.white)
+                        Text(friendlySteamError(err))
+                            .font(.system(size: 13))
+                            .foregroundStyle(.white)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -136,12 +156,17 @@ struct DeckPadSteamView: View {
                                 .foregroundStyle(.white)
                             Spacer()
                             Button {
+                                passwordSubmitting = false
                                 signIn.cancelSignIn()
                                 signIn.beginQR()
                             } label: {
                                 Label("刷新二维码", systemImage: "arrow.clockwise")
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(DeckPadTheme.cyan)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(DeckPadTheme.cyan.opacity(0.14), in: Capsule())
+                                    .contentShape(Capsule())
                             }
                             .buttonStyle(.plain)
                         }
@@ -154,13 +179,34 @@ struct DeckPadSteamView: View {
                                 .frame(width: 240, height: 240)
                                 .padding(14)
                                 .background(Color.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        } else {
+                        } else if signIn.signInBusy && !passwordSubmitting {
                             ProgressView("正在向 Steam 请求登录二维码...")
                                 .tint(DeckPadTheme.cyan)
                                 .frame(height: 268)
+                        } else {
+                            VStack(spacing: 12) {
+                                Image(systemName: "qrcode")
+                                    .font(.system(size: 40))
+                                    .foregroundStyle(DeckPadTheme.textMuted)
+                                Button {
+                                    passwordSubmitting = false
+                                    signIn.cancelSignIn()
+                                    signIn.beginQR()
+                                } label: {
+                                    Text("点击生成登录二维码")
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(.black)
+                                        .padding(.horizontal, 18)
+                                        .padding(.vertical, 10)
+                                        .background(DeckPadTheme.cyan, in: Capsule())
+                                        .contentShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .frame(height: 268)
                         }
 
-                        Text("打开手机端 Steam App → 底部中间「令牌」→ 扫描上方二维码即可安全登录。")
+                        Text("打开手机端 Steam App → 底部中间「令牌」→ 扫描上方二维码即可安全登录（如一直转圈，请将手机代理切为「代理」模式）。")
                             .font(.system(size: 13))
                             .foregroundStyle(DeckPadTheme.textSecondary)
                             .multilineTextAlignment(.center)
@@ -168,7 +214,7 @@ struct DeckPadSteamView: View {
                     .padding(26)
                     .frame(maxWidth: .infinity, minHeight: 380)
                     .background(DeckPadTheme.cardSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
 
                     // Right: Account + Password + Steam Guard card
                     VStack(alignment: .leading, spacing: 18) {
@@ -187,7 +233,7 @@ struct DeckPadSteamView: View {
                                     .autocorrectionDisabled()
                                     .padding(14)
                                     .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
 
                                 Button {
                                     if !guardCode.isEmpty { signIn.submitGuardCode(guardCode) }
@@ -198,6 +244,7 @@ struct DeckPadSteamView: View {
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 13)
                                         .background(DeckPadTheme.accentGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -206,43 +253,65 @@ struct DeckPadSteamView: View {
                                     .font(.system(size: 13))
                                     .foregroundStyle(DeckPadTheme.emerald)
                             }
-                            if signIn.signInBusy {
-                                ProgressView("等待 Steam 确认...").tint(DeckPadTheme.cyan)
+                            HStack(spacing: 12) {
+                                if signIn.signInBusy {
+                                    ProgressView("等待 Steam 确认...").tint(DeckPadTheme.cyan)
+                                }
+                                Spacer()
+                                Button {
+                                    passwordSubmitting = false
+                                    guardCode = ""
+                                    signIn.cancelSignIn()
+                                } label: {
+                                    Text("返回改用账号密码")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(DeckPadTheme.textSecondary)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 7)
+                                        .background(Color.white.opacity(0.08), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
                             }
                         } else {
                             VStack(alignment: .leading, spacing: 12) {
-                                Text("Steam 账户名").font(.system(size: 12, weight: .semibold)).foregroundStyle(DeckPadTheme.textSecondary)
+                                Text("Steam 登录账户名（非昵称）").font(.system(size: 12, weight: .semibold)).foregroundStyle(DeckPadTheme.textSecondary)
                                 TextField("请输入 Steam 登录名", text: $account)
                                     .textInputAutocapitalization(.never)
                                     .autocorrectionDisabled()
                                     .padding(14)
                                     .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
 
                                 Text("密码").font(.system(size: 12, weight: .semibold)).foregroundStyle(DeckPadTheme.textSecondary)
                                 SecureField("请输入密码", text: $password)
                                     .padding(14)
                                     .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
                             }
 
+                            let trimmedAccount = account.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let canSubmit = !trimmedAccount.isEmpty && !password.isEmpty && !passwordSubmitting
+
                             Button {
-                                guard !account.isEmpty, !password.isEmpty, !signIn.signInBusy else { return }
+                                guard canSubmit else { return }
+                                passwordSubmitting = true
                                 signIn.cancelSignIn()
-                                signIn.signIn(account: account, password: password)
+                                signIn.signIn(account: trimmedAccount, password: password)
                             } label: {
                                 HStack {
-                                    if signIn.signInBusy { ProgressView().tint(.black) }
-                                    Text(signIn.signInBusy ? "正在登录..." : "登录 Steam")
+                                    if passwordSubmitting { ProgressView().tint(.black) }
+                                    Text(passwordSubmitting ? "正在验证账号密码..." : "登录 Steam")
                                         .font(.system(size: 15, weight: .bold))
                                 }
                                 .foregroundStyle(.black)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 13)
                                 .background(DeckPadTheme.accentGradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .opacity(canSubmit ? 1.0 : 0.45)
+                                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             .buttonStyle(.plain)
-                            .disabled(account.isEmpty || password.isEmpty || signIn.signInBusy)
+                            .disabled(!canSubmit)
                         }
 
                         Spacer(minLength: 0)
@@ -254,7 +323,7 @@ struct DeckPadSteamView: View {
                     .padding(26)
                     .frame(maxWidth: .infinity, minHeight: 380, alignment: .topLeading)
                     .background(DeckPadTheme.cardSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
                 }
             }
             .padding(.horizontal, metrics.horizontalPadding)
@@ -263,10 +332,23 @@ struct DeckPadSteamView: View {
             .frame(maxWidth: .infinity)
         }
         .onAppear {
+            passwordSubmitting = false
             if signIn.qrImage == nil && !signIn.signInBusy && signIn.guardPrompt == nil {
                 signIn.beginQR()
             }
         }
-        .onDisappear { signIn.cancelSignIn() }
+        .onChange(of: signIn.signInBusy) { _, busy in
+            if !busy { passwordSubmitting = false }
+        }
+        .onChange(of: signIn.guardPrompt) { _, prompt in
+            if prompt != nil { passwordSubmitting = false }
+        }
+        .onChange(of: signIn.signInError) { _, err in
+            if err != nil { passwordSubmitting = false }
+        }
+        .onDisappear {
+            passwordSubmitting = false
+            signIn.cancelSignIn()
+        }
     }
 }
