@@ -46,7 +46,6 @@ struct DeckPadRootView: View {
     @State private var pairingAlert: String?
 
     @ObservedObject private var steam = SteamStore.shared
-    @ObservedObject private var controller = ControllerInput.shared
     @ObservedObject private var drives = DriveWatcher.shared
 
     private var isFailed: Bool {
@@ -278,135 +277,152 @@ struct DeckPadRootView: View {
 
     private func consoleHeaderBar(metrics: DeckPadMetrics) -> some View {
         HStack(spacing: metrics.isCompact ? 10 : 18) {
-            // DeckPad brand mark
-            HStack(spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(DeckPadTheme.accentGradient)
-                        .frame(width: 34, height: 34)
-                    Image(systemName: "diamond.fill")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.white)
-                }
-                if !metrics.isCompact {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("DeckPad")
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
-                            .foregroundStyle(DeckPadTheme.textPrimary)
-                        Text("iPad Pro 本地游戏主机")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(DeckPadTheme.textMuted)
-                    }
-                }
-            }
-
+            brandMark(metrics: metrics)
             Spacer(minLength: 8)
-
-            // Centered console navigation pills (inspired by Big Picture, adapted for iPad touch + controller)
-            HStack(spacing: metrics.isCompact ? 4 : 8) {
-                ForEach(DeckPadTab.allCases) { tab in
-                    let selected = activeTab == tab
-                    Button {
-                        withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                            activeTab = tab
-                        }
-                    } label: {
-                        HStack(spacing: 7) {
-                            Image(systemName: tab.symbol)
-                                .font(.system(size: 14, weight: .semibold))
-                            if !metrics.isCompact || selected {
-                                Text(tab.title)
-                                    .font(.system(size: 14, weight: selected ? .bold : .medium))
-                            }
-                            if tab == .downloads && activeDownloadCount > 0 {
-                                Text("\(activeDownloadCount)")
-                                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-                                    .foregroundStyle(.black)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(DeckPadTheme.cyan, in: Capsule())
-                            }
-                        }
-                        .foregroundStyle(selected ? .white : DeckPadTheme.textSecondary)
-                        .padding(.horizontal, metrics.isCompact ? 12 : 16)
-                        .padding(.vertical, 9)
-                        .background {
-                            if selected {
-                                Capsule().fill(DeckPadTheme.accentGradient)
-                            } else {
-                                Capsule().fill(Color.white.opacity(0.06))
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(4)
-            .background(Color.black.opacity(0.32), in: Capsule())
-            .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
-
+            navigationPills(metrics: metrics)
             Spacer(minLength: 8)
-
-            // Right hardware & engine status pills
-            HStack(spacing: 10) {
-                if !metrics.isCompact {
-                    Button { activeTab = .system } label: {
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(session.jitEnabled ? DeckPadTheme.emerald : (BuiltinJIT.hasPairing ? DeckPadTheme.amber : DeckPadTheme.crimson))
-                                .frame(width: 8, height: 8)
-                            Text(session.jitEnabled ? "JIT 就绪" : (BuiltinJIT.hasPairing ? "启动时激活 JIT" : "待配对 JIT"))
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(DeckPadTheme.textPrimary)
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(DeckPadTheme.cardSurface, in: Capsule())
-                        .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if controller.connected {
-                    Image(systemName: "gamecontroller.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(DeckPadTheme.emerald)
-                        .padding(8)
-                        .background(DeckPadTheme.emerald.opacity(0.16), in: Circle())
-                }
-
-                if metrics.isTabletWide {
-                    Button { activeTab = .steam } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: steam.signedIn ? "person.crop.circle.badge.checkmark" : "person.crop.circle")
-                                .foregroundStyle(steam.signedIn ? DeckPadTheme.cyan : DeckPadTheme.textSecondary)
-                            Text(steam.signedIn ? (steam.accountName ?? "Steam 已登录") : "登录 Steam")
-                                .font(.system(size: 12, weight: .semibold))
-                                .lineLimit(1)
-                        }
-                        .foregroundStyle(DeckPadTheme.textPrimary)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(DeckPadTheme.cardSurface, in: Capsule())
-                        .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                Button { router.showAdd = true } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 34, height: 34)
-                        .background(DeckPadTheme.cardElevated, in: Circle())
-                        .overlay(Circle().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("添加游戏")
-            }
+            statusPills(metrics: metrics)
         }
         .padding(.horizontal, metrics.horizontalPadding)
         .padding(.vertical, 12)
         .background(Color.black.opacity(0.28))
+    }
+
+    private func brandMark(metrics: DeckPadMetrics) -> some View {
+        HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(DeckPadTheme.accentGradient)
+                    .frame(width: 34, height: 34)
+                Image(systemName: "diamond.fill")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            if !metrics.isCompact {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("DeckPad")
+                        .font(.system(size: 18, weight: .bold, design: .rounded))
+                        .foregroundStyle(DeckPadTheme.textPrimary)
+                    Text("iPad Pro 本地游戏主机")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(DeckPadTheme.textMuted)
+                }
+            }
+        }
+    }
+
+    private func navigationPills(metrics: DeckPadMetrics) -> some View {
+        HStack(spacing: metrics.isCompact ? 4 : 8) {
+            ForEach(DeckPadTab.allCases) { tab in
+                navigationPill(tab: tab, metrics: metrics)
+            }
+        }
+        .padding(4)
+        .background(Color.black.opacity(0.32), in: Capsule())
+        .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+    }
+
+    private func navigationPill(tab: DeckPadTab, metrics: DeckPadMetrics) -> some View {
+        let selected = activeTab == tab
+        let badgeCount = (tab == .downloads) ? activeDownloadCount : 0
+        return Button {
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                activeTab = tab
+            }
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: tab.symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                if !metrics.isCompact || selected {
+                    Text(tab.title)
+                        .font(.system(size: 14, weight: selected ? .bold : .medium))
+                }
+                if badgeCount > 0 {
+                    Text("\(badgeCount)")
+                        .font(.system(size: 11, weight: .heavy, design: .rounded))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(DeckPadTheme.cyan, in: Capsule())
+                }
+            }
+            .foregroundStyle(selected ? .white : DeckPadTheme.textSecondary)
+            .padding(.horizontal, metrics.isCompact ? 12 : 16)
+            .padding(.vertical, 9)
+            .background {
+                if selected {
+                    Capsule().fill(DeckPadTheme.accentGradient)
+                } else {
+                    Capsule().fill(Color.white.opacity(0.06))
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func statusPills(metrics: DeckPadMetrics) -> some View {
+        let hasPairing = BuiltinJIT.hasPairing
+        let jitColor: Color = session.jitEnabled ? DeckPadTheme.emerald : (hasPairing ? DeckPadTheme.amber : DeckPadTheme.crimson)
+        let jitLabel: String = session.jitEnabled ? "JIT 就绪" : (hasPairing ? "启动时激活 JIT" : "待配对 JIT")
+        let steamIcon: String = steam.signedIn ? "person.crop.circle.badge.checkmark" : "person.crop.circle"
+        let steamColor: Color = steam.signedIn ? DeckPadTheme.cyan : DeckPadTheme.textSecondary
+        let steamLabel: String = steam.signedIn ? (steam.accountName ?? "Steam 已登录") : "登录 Steam"
+
+        return HStack(spacing: 10) {
+            if !metrics.isCompact {
+                Button { activeTab = .system } label: {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(jitColor)
+                            .frame(width: 8, height: 8)
+                        Text(jitLabel)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(DeckPadTheme.textPrimary)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(DeckPadTheme.cardSurface, in: Capsule())
+                    .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+
+            if ControllerInput.shared.connected {
+                Image(systemName: "gamecontroller.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(DeckPadTheme.emerald)
+                    .padding(8)
+                    .background(DeckPadTheme.emerald.opacity(0.16), in: Circle())
+            }
+
+            if metrics.isTabletWide {
+                Button { activeTab = .steam } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: steamIcon)
+                            .foregroundStyle(steamColor)
+                        Text(steamLabel)
+                            .font(.system(size: 12, weight: .semibold))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(DeckPadTheme.textPrimary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(DeckPadTheme.cardSurface, in: Capsule())
+                    .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+
+            Button { router.showAdd = true } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 34, height: 34)
+                    .background(DeckPadTheme.cardElevated, in: Circle())
+                    .overlay(Circle().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("添加游戏")
+        }
     }
 }
