@@ -22,6 +22,9 @@ struct DeckPadHomeView: View {
     @State private var searchText = ""
     @State private var filter: LibraryFilter = .all
     @AppStorage("deckpad.hideWelcomeBanner") private var hideWelcomeBanner = false
+    @State private var steamClientInstalled = MadeiraDock.clientInstalled
+    @State private var steamClientBusy = false
+    @State private var steamClientStatus: String?
 
     enum LibraryFilter: String, CaseIterable, Identifiable {
         case all = "全部游戏"
@@ -88,6 +91,7 @@ struct DeckPadHomeView: View {
         }
         .onAppear {
             session.refreshJIT()
+            steamClientInstalled = MadeiraDock.clientInstalled
             if selectedID == nil { selectedID = sortedGames.first?.id }
         }
         .task(id: model.games.map(\.id)) {
@@ -136,6 +140,79 @@ struct DeckPadHomeView: View {
             if !vcRuntime.available || vcRuntime.busy {
                 vcRuntimeNoticeCard
             }
+
+            if !steamClientInstalled || steamClientBusy {
+                steamClientNoticeCard
+            }
+        }
+    }
+
+    private var steamClientNoticeCard: some View {
+        let tint: Color = (steamClientStatus != nil && !steamClientBusy) ? DeckPadTheme.crimson : DeckPadTheme.cyan
+        let title = steamClientBusy
+            ? "正在下载 Steam 客户端运行组件..."
+            : (steamClientStatus != nil ? "Steam 客户端组件下载未完成" : "需要下载 Steam 客户端运行组件（约 73 MB）")
+        let detail = steamClientBusy
+            ? (steamClientStatus ?? "正在从 Valve 官方服务器拉取并校验文件...")
+            : (steamClientStatus ?? "通过 Steam 启动游戏必须先下载官方客户端组件（约 73 MB）；点击右侧一键下载，下完即可正常启动游戏。")
+
+        return HStack(spacing: 14) {
+            Image(systemName: "shield.lefthalf.filled")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 36, height: 36)
+                .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(DeckPadTheme.textPrimary)
+                Text(detail)
+                    .font(.system(size: 12))
+                    .foregroundStyle(DeckPadTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 12)
+
+            if steamClientBusy {
+                ProgressView().tint(tint).padding(.horizontal, 12)
+            } else {
+                Button {
+                    downloadSteamClient()
+                } label: {
+                    Text(steamClientStatus != nil ? "重试下载" : "一键下载")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 9)
+                        .background(tint, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(DeckPadTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(tint.opacity(0.38), lineWidth: 1).allowsHitTesting(false))
+    }
+
+    private func downloadSteamClient() {
+        guard !steamClientBusy else { return }
+        steamClientBusy = true
+        steamClientStatus = "正在连接 Valve 服务器..."
+        Task {
+            do {
+                try await SteamRuntimeInstaller.shared.prepare(prefix: AppModel.prefix) { text in
+                    Task { @MainActor in steamClientStatus = text }
+                }
+                steamClientInstalled = MadeiraDock.clientInstalled
+                steamClientStatus = steamClientInstalled ? nil : "下载完成但未检测到客户端文件，请重试。"
+            } catch {
+                steamClientStatus = "失败原因：\(ErrorText.plain(error))"
+            }
+            steamClientBusy = false
         }
     }
 

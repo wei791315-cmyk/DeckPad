@@ -381,7 +381,7 @@ final class SessionController: ObservableObject {
     }
 
     /// The start of the failure shown when Steam's client files are not on this device yet (Home turns it into a button that opens Steam).
-    static let steamClientMissing = "Steam\u{2019}s client files are not installed yet, and a game started through Steam needs them. Open Steam in Porthole and download them (about 73 MB, from Valve), or set this game to start directly."
+    static let steamClientMissing = "尚未下载 Steam 客户端运行组件（约 73 MB），通过 Steam 启动的游戏需要它。请返回「首页」或「Steam 库」顶部点击「一键下载 / Download」，或者在游戏设置中切换为直启模式（Run directly）。"
 
     func start(_ original: Game) {
         guard !isActive else { return }

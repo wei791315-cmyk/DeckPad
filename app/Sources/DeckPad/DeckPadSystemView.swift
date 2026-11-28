@@ -12,6 +12,9 @@ struct DeckPadSystemView: View {
     @State private var vcRuntime = VCRuntimeInstaller.shared
     @State private var hasPairing = BuiltinJIT.hasPairing
     @State private var showAdvancedEnglish = false
+    @State private var steamClientInstalled = MadeiraDock.clientInstalled
+    @State private var steamClientBusy = false
+    @State private var steamClientStatus: String?
 
     // Real engine settings backed by the exact UserDefaults keys read by Madeira / Porthole
     @AppStorage(ExternalDisplay.enabledKey) private var useExternal = true
@@ -42,6 +45,7 @@ struct DeckPadSystemView: View {
                 headerSection
                 statusGridSection
                 vcRuntimeManagementCard
+                steamClientManagementCard
 
                 let cols = Array(repeating: GridItem(.flexible(), spacing: 18), count: metrics.isTabletWide ? 2 : 1)
                 LazyVGrid(columns: cols, alignment: .leading, spacing: 18) {
@@ -61,6 +65,7 @@ struct DeckPadSystemView: View {
         .scrollIndicators(.hidden)
         .onAppear {
             hasPairing = BuiltinJIT.hasPairing
+            steamClientInstalled = MadeiraDock.clientInstalled
             session.refreshJIT()
         }
         .sheet(isPresented: $showAdvancedEnglish) {
@@ -214,6 +219,69 @@ struct DeckPadSystemView: View {
                     .foregroundStyle(DeckPadTheme.crimson)
             case .idle:
                 EmptyView()
+            }
+        }
+        .padding(18)
+        .background(DeckPadTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
+    }
+
+    private var steamClientManagementCard: some View {
+        HStack(spacing: 14) {
+            Image(systemName: steamClientInstalled ? "checkmark.shield.fill" : "shield.lefthalf.filled")
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(steamClientInstalled ? DeckPadTheme.emerald : DeckPadTheme.cyan)
+                .frame(width: 44, height: 44)
+                .background((steamClientInstalled ? DeckPadTheme.emerald : DeckPadTheme.cyan).opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Steam 客户端运行组件（约 73 MB，Valve 官方）")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                Text(steamClientInstalled
+                     ? "Steam 客户端运行组件已安装就绪，可直接通过 Steam 模式启动游戏。"
+                     : (steamClientStatus ?? "通过 Steam 启动游戏必需的基础组件，点击右侧直接从 Valve 官方下载并校验。"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(steamClientStatus != nil && !steamClientBusy && !steamClientInstalled ? DeckPadTheme.crimson : DeckPadTheme.textSecondary)
+            }
+
+            Spacer()
+
+            if steamClientBusy {
+                ProgressView().tint(DeckPadTheme.cyan).padding(.horizontal, 12)
+            } else if !steamClientInstalled {
+                Button {
+                    steamClientBusy = true
+                    steamClientStatus = "正在从 Valve 服务器下载..."
+                    Task {
+                        do {
+                            try await SteamRuntimeInstaller.shared.prepare(prefix: AppModel.prefix) { text in
+                                Task { @MainActor in steamClientStatus = text }
+                            }
+                            steamClientInstalled = MadeiraDock.clientInstalled
+                            steamClientStatus = steamClientInstalled ? nil : "下载结束但组件未就位，请重试。"
+                        } catch {
+                            steamClientStatus = "下载出错：\(ErrorText.plain(error))"
+                        }
+                        steamClientBusy = false
+                    }
+                } label: {
+                    Label("一键下载安装", systemImage: "arrow.down.circle.fill")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(DeckPadTheme.accentGradient, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Text("已就绪")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(DeckPadTheme.emerald)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(DeckPadTheme.emerald.opacity(0.16), in: Capsule())
             }
         }
         .padding(18)
