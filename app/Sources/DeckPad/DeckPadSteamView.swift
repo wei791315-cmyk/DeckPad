@@ -5,6 +5,7 @@ import SwiftUI
 struct DeckPadSteamView: View {
     let metrics: DeckPadMetrics
     let onOpenDownloads: () -> Void
+    var onOpenStore: () -> Void = {}
 
     @ObservedObject private var store = SteamStore.shared
     @ObservedObject private var signIn = SteamSignInModel.shared
@@ -79,6 +80,20 @@ struct DeckPadSteamView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(store.refreshing)
+
+                Button(action: onOpenStore) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "bag.fill")
+                        Text("Steam 商店")
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(DeckPadTheme.indigo)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(DeckPadTheme.indigo.opacity(0.16), in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
 
                 Button(action: onOpenDownloads) {
                     HStack(spacing: 6) {

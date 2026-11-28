@@ -21,6 +21,7 @@ struct DeckPadHomeView: View {
     @State private var selectedID: UUID?
     @State private var searchText = ""
     @State private var filter: LibraryFilter = .all
+    @AppStorage("deckpad.hideWelcomeBanner") private var hideWelcomeBanner = false
 
     enum LibraryFilter: String, CaseIterable, Identifiable {
         case all = "全部游戏"
@@ -527,34 +528,41 @@ struct DeckPadHomeView: View {
         }
     }
 
-    // MARK: - First-Launch Empty Console Stage (13-inch iPad Pro)
+    // MARK: - First-Launch Empty Console Stage
 
     private var emptyOnboardingHero: some View {
-        VStack(alignment: .leading, spacing: 26) {
-            VStack(alignment: .leading, spacing: 14) {
-                badgePill(text: "iPad Pro 13 英寸 M5 专属本地主机", symbol: "cpu.fill", tint: DeckPadTheme.cyan)
-                Text("欢迎使用 DeckPad")
-                    .font(.system(size: metrics.isIPadPro13Landscape ? 46 : 32, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-                Text("无需远程串流，直接在 iPad Pro 本地运行你的 Steam Windows 游戏。内置 FEX-Emu、Wine ARM64EC 与 DXMT Metal 硬件加速，支持手柄、键鼠与触控操作。")
-                    .font(.system(size: 16))
-                    .foregroundStyle(DeckPadTheme.textSecondary)
-                    .frame(maxWidth: 720, alignment: .leading)
-            }
-            .padding(metrics.isIPadPro13Landscape ? 36 : 24)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                ZStack(alignment: .trailing) {
-                    DeckPadTheme.cardElevated
-                    Circle()
-                        .fill(DeckPadTheme.cyan.opacity(0.18))
-                        .frame(width: 340, height: 340)
-                        .blur(radius: 60)
-                        .offset(x: 90, y: -40)
+        VStack(alignment: .leading, spacing: 20) {
+            if !hideWelcomeBanner {
+                HStack(alignment: .top, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("欢迎使用 DeckPad")
+                            .font(.system(size: 22, weight: .heavy, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text("登录 Steam 同步你的游戏库或导入本地游戏，即可在 iPad 本地运行 Windows 游戏，支持手柄、键鼠与触控。")
+                            .font(.system(size: 13))
+                            .foregroundStyle(DeckPadTheme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 12)
+                    Button {
+                        withAnimation(.easeOut(duration: 0.2)) { hideWelcomeBanner = true }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(DeckPadTheme.textSecondary)
+                            .frame(width: 28, height: 28)
+                            .background(Color.white.opacity(0.08), in: Circle())
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("关闭欢迎横幅")
                 }
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(DeckPadTheme.cardElevated, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
+            }
 
             let cols = Array(repeating: GridItem(.flexible(), spacing: 18), count: metrics.isCompact ? 1 : 3)
             LazyVGrid(columns: cols, spacing: 18) {
@@ -562,7 +570,7 @@ struct DeckPadHomeView: View {
                     symbol: "qrcode",
                     tint: DeckPadTheme.cyan,
                     title: "1. 登录 Steam 同步库",
-                    subtitle: "扫码或账号登录你的 Steam，直接将已购游戏下载到 iPad Pro 本地。",
+                    subtitle: "扫码或账号登录你的 Steam，直接将已购游戏下载到 iPad 本地。",
                     cta: "前往 Steam 库",
                     action: onOpenSteam
                 )
@@ -570,9 +578,9 @@ struct DeckPadHomeView: View {
                     symbol: "bolt.shield.fill",
                     tint: DeckPadTheme.emerald,
                     title: "2. 激活 JIT 与运行库",
-                    subtitle: "完成一次性配对与微软 VC++ 运行库安装，释放 M5 全速转译性能。",
-                    cta: "打开配置向导",
-                    action: onOpenSetup
+                    subtitle: "完成一次性配对与微软 VC++ 运行库安装，释放全速转译性能。",
+                    cta: "打开系统设置",
+                    action: onOpenSystem
                 )
                 actionCard(
                     symbol: "folder.badge.plus",

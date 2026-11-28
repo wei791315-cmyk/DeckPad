@@ -5,6 +5,7 @@ import SwiftUI
 enum DeckPadTab: String, CaseIterable, Identifiable {
     case home
     case steam
+    case store
     case downloads
     case system
 
@@ -14,6 +15,7 @@ enum DeckPadTab: String, CaseIterable, Identifiable {
         switch self {
         case .home: return "首页"
         case .steam: return "Steam 库"
+        case .store: return "Steam 商店"
         case .downloads: return "下载"
         case .system: return "系统与引擎"
         }
@@ -23,6 +25,7 @@ enum DeckPadTab: String, CaseIterable, Identifiable {
         switch self {
         case .home: return "sparkles.rectangle.stack.fill"
         case .steam: return "cloud.fill"
+        case .store: return "bag.fill"
         case .downloads: return "arrow.down.circle.fill"
         case .system: return "cpu.fill"
         }
@@ -44,6 +47,7 @@ struct DeckPadRootView: View {
     @State private var showPairSheet = false
     @State private var showImportPairing = false
     @State private var pairingAlert: String?
+    @State private var confirmHeaderSignOut = false
 
     @ObservedObject private var steam = SteamStore.shared
     @ObservedObject private var drives = DriveWatcher.shared
@@ -79,7 +83,13 @@ struct DeckPadRootView: View {
                                 onAddLocal: { router.showAdd = true }
                             )
                         case .steam:
-                            DeckPadSteamView(metrics: metrics, onOpenDownloads: { activeTab = .downloads })
+                            DeckPadSteamView(
+                                metrics: metrics,
+                                onOpenDownloads: { activeTab = .downloads },
+                                onOpenStore: { activeTab = .store }
+                            )
+                        case .store:
+                            DeckPadStoreView(metrics: metrics, onSyncAndOpenLibrary: { activeTab = .steam })
                         case .downloads:
                             DeckPadDownloadsView(metrics: metrics)
                         case .system:
@@ -179,6 +189,12 @@ struct DeckPadRootView: View {
             Button("确定", role: .cancel) { pairingAlert = nil }
         } message: {
             Text(pairingAlert ?? "")
+        }
+        .alert("退出 Steam 账号？", isPresented: $confirmHeaderSignOut) {
+            Button("取消", role: .cancel) {}
+            Button("退出登录", role: .destructive) { steam.signOut() }
+        } message: {
+            Text("已下载到 iPad 本地的游戏文件和存档会保留，你可以随时切换或重新登录。")
         }
         .fullScreenCover(isPresented: $router.showSetup) {
             SetupGuideView(
@@ -303,9 +319,6 @@ struct DeckPadRootView: View {
                     Text("DeckPad")
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                         .foregroundStyle(DeckPadTheme.textPrimary)
-                    Text("iPad Pro 本地游戏主机")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(DeckPadTheme.textMuted)
                 }
             }
         }
@@ -363,14 +376,28 @@ struct DeckPadRootView: View {
     private func statusPills(metrics: DeckPadMetrics) -> some View {
         let hasPairing = BuiltinJIT.hasPairing
         let jitColor: Color = session.jitEnabled ? DeckPadTheme.emerald : (hasPairing ? DeckPadTheme.amber : DeckPadTheme.crimson)
-        let jitLabel: String = session.jitEnabled ? "JIT 就绪" : (hasPairing ? "启动时激活 JIT" : "待配对 JIT")
+        let jitLabel: String = session.jitEnabled ? "JIT 已激活" : (hasPairing ? "JIT 已配对" : "JIT 未配对")
         let steamIcon: String = steam.signedIn ? "person.crop.circle.badge.checkmark" : "person.crop.circle"
         let steamColor: Color = steam.signedIn ? DeckPadTheme.cyan : DeckPadTheme.textSecondary
-        let steamLabel: String = steam.signedIn ? (steam.accountName ?? "Steam 已登录") : "登录 Steam"
+        let steamLabel: String = steam.signedIn ? (steam.accountName ?? "Steam 账号") : "登录 Steam"
 
         return HStack(spacing: 10) {
             if !metrics.isCompact {
-                Button { activeTab = .system } label: {
+                Menu {
+                    Text(session.jitEnabled
+                         ? "JIT 加速已激活，可直接运行游戏"
+                         : (hasPairing ? "已完成设备配对，启动游戏时会自动挂载 JIT" : "尚未配对本机 JIT，运行大型 PC 游戏前需完成一次配对"))
+                    Divider()
+                    Button { showPairSheet = true } label: {
+                        Label("本机配对 (iPadOS 27+)", systemImage: "link.badge.plus")
+                    }
+                    Button { showImportPairing = true } label: {
+                        Label("导入配对文件", systemImage: "doc.badge.plus")
+                    }
+                    Button { activeTab = .system } label: {
+                        Label("打开 JIT 与 LocalDevVPN 设置", systemImage: "slider.horizontal.3")
+                    }
+                } label: {
                     HStack(spacing: 6) {
                         Circle()
                             .fill(jitColor)
@@ -378,6 +405,9 @@ struct DeckPadRootView: View {
                         Text(jitLabel)
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(DeckPadTheme.textPrimary)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(DeckPadTheme.textMuted)
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
@@ -385,7 +415,6 @@ struct DeckPadRootView: View {
                     .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
                     .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
             }
 
             if ControllerInput.shared.connected {
@@ -397,22 +426,63 @@ struct DeckPadRootView: View {
             }
 
             if metrics.isTabletWide {
-                Button { activeTab = .steam } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: steamIcon)
-                            .foregroundStyle(steamColor)
-                        Text(steamLabel)
-                            .font(.system(size: 12, weight: .semibold))
-                            .lineLimit(1)
+                if steam.signedIn {
+                    Menu {
+                        Text("已登录：\(steamLabel)（\(steam.owned.count) 款游戏）")
+                        Divider()
+                        Button {
+                            Task { await steam.refresh(interactive: true) }
+                        } label: {
+                            Label("刷新 Steam 游戏库", systemImage: "arrow.clockwise")
+                        }
+                        Button { activeTab = .store } label: {
+                            Label("浏览 Steam 商店", systemImage: "bag.fill")
+                        }
+                        Button { activeTab = .system } label: {
+                            Label("账户与云存档设置", systemImage: "gearshape.fill")
+                        }
+                        Divider()
+                        Button(role: .destructive) {
+                            confirmHeaderSignOut = true
+                        } label: {
+                            Label("退出登录 / 切换账号", systemImage: "rectangle.portrait.and.arrow.right")
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: steamIcon)
+                                .foregroundStyle(steamColor)
+                            Text(steamLabel)
+                                .font(.system(size: 12, weight: .semibold))
+                                .lineLimit(1)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(DeckPadTheme.textMuted)
+                        }
+                        .foregroundStyle(DeckPadTheme.textPrimary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(DeckPadTheme.cardSurface, in: Capsule())
+                        .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
+                        .contentShape(Capsule())
                     }
-                    .foregroundStyle(DeckPadTheme.textPrimary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(DeckPadTheme.cardSurface, in: Capsule())
-                    .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
-                    .contentShape(Capsule())
+                } else {
+                    Button { activeTab = .steam } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: steamIcon)
+                                .foregroundStyle(steamColor)
+                            Text(steamLabel)
+                                .font(.system(size: 12, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .foregroundStyle(DeckPadTheme.textPrimary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(DeckPadTheme.cardSurface, in: Capsule())
+                        .overlay(Capsule().strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
 
             Button { router.showAdd = true } label: {
