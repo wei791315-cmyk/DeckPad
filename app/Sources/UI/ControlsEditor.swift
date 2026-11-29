@@ -230,29 +230,33 @@ final class ControlsEditorView: UIView {
         addButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             self.trayOpen = !(self.trayOpen && self.selections.isEmpty)
-            if !self.selections.isEmpty { self.trayOpen = true; self.controls?.select(nil) }      // from a control's settings: let go of it and show the tray
+            if !self.selections.isEmpty {
+                self.trayOpen = true
+                if let c = self.controls { c.select(nil) }
+            }      // from a control's settings: let go of it and show the tray
             self.dismissHint(); self.refresh()
         }, for: .touchUpInside)
-        undoButton.addAction(UIAction { [weak self] _ in self?.controls?.undo(); self?.refresh() }, for: .touchUpInside)
-        redoButton.addAction(UIAction { [weak self] _ in self?.controls?.redo(); self?.refresh() }, for: .touchUpInside)
+        undoButton.addAction(UIAction { [weak self] _ in guard let self, let c = self.controls else { return }; c.undo(); self.refresh() }, for: .touchUpInside)
+        redoButton.addAction(UIAction { [weak self] _ in guard let self, let c = self.controls else { return }; c.redo(); self.refresh() }, for: .touchUpInside)
         lookButton.addAction(UIAction { [weak self] _ in guard let c = self?.controls else { return }; c.setLook(!(c.layout?.look ?? false)); self?.refresh() }, for: .touchUpInside)
         selectButton.addAction(UIAction { [weak self] _ in guard let c = self?.controls else { return }; c.multiSelect = !c.multiSelect; self?.dismissHint() }, for: .touchUpInside)
-        multiCopyButton.addAction(UIAction { [weak self] _ in self?.controls?.duplicateSelected() }, for: .touchUpInside)
-        multiDeleteButton.addAction(UIAction { [weak self] _ in self?.controls?.removeSelected() }, for: .touchUpInside)
-        multiCloseButton.addAction(UIAction { [weak self] _ in self?.controls?.select(nil) }, for: .touchUpInside)
-        flipButton.addAction(UIAction { [weak self] _ in self?.controls?.mirror(wholeLayout: false) }, for: .touchUpInside)
+        multiCopyButton.addAction(UIAction { [weak self] _ in guard let c = self?.controls else { return }; c.duplicateSelected() }, for: .touchUpInside)
+        multiDeleteButton.addAction(UIAction { [weak self] _ in guard let c = self?.controls else { return }; c.removeSelected() }, for: .touchUpInside)
+        multiCloseButton.addAction(UIAction { [weak self] _ in guard let c = self?.controls else { return }; c.select(nil) }, for: .touchUpInside)
+        flipButton.addAction(UIAction { [weak self] _ in guard let c = self?.controls else { return }; c.mirror(wholeLayout: false) }, for: .touchUpInside)
         multiSlider.addAction(UIAction { [weak self] _ in self?.multiSizeChanged(.changed) }, for: .valueChanged)
         multiSlider.addAction(UIAction { [weak self] _ in self?.multiSizeChanged(.began) }, for: .touchDown)
         multiSlider.addAction(UIAction { [weak self] _ in self?.multiSizeChanged(.ended) }, for: [.touchUpInside, .touchUpOutside, .touchCancel])
         for toggle in [nudgeToggle, multiNudgeToggle] { toggle.addAction(UIAction { [weak self] _ in self?.nudgeOpen.toggle(); self?.refresh() }, for: .touchUpInside) }
-        copyButton.addAction(UIAction { [weak self] _ in self?.controls?.duplicateSelected() }, for: .touchUpInside)
-        deleteButton.addAction(UIAction { [weak self] _ in self?.controls?.removeSelected() }, for: .touchUpInside)
-        closeButton.addAction(UIAction { [weak self] _ in self?.controls?.select(nil) }, for: .touchUpInside)
+        copyButton.addAction(UIAction { [weak self] _ in guard let c = self?.controls else { return }; c.duplicateSelected() }, for: .touchUpInside)
+        deleteButton.addAction(UIAction { [weak self] _ in guard let c = self?.controls else { return }; c.removeSelected() }, for: .touchUpInside)
+        closeButton.addAction(UIAction { [weak self] _ in guard let c = self?.controls else { return }; c.select(nil) }, for: .touchUpInside)
         labelButton.addAction(UIAction { [weak self] _ in self?.askLabel() }, for: .touchUpInside)
         doesButton.addAction(UIAction { [weak self] _ in self?.chooseAction() }, for: .touchUpInside)
         // A key button already taps when tapped and holds when held; "latch" (each tap switches it on or off, for Shift or Ctrl) is the only choice left.
         latchButton.addAction(UIAction { [weak self] _ in
-            self?.controls?.changeSelected { $0.mode = $0.mode == "latch" ? "tap" : "latch" }
+            guard let c = self?.controls else { return }
+            c.changeSelected { $0.mode = $0.mode == "latch" ? "tap" : "latch" }
         }, for: .touchUpInside)
         sizeSlider.addAction(UIAction { [weak self] _ in self?.sizeChanged(.changed) }, for: .valueChanged)
         sizeSlider.addAction(UIAction { [weak self] _ in self?.sizeChanged(.began) }, for: .touchDown)

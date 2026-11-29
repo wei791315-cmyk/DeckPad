@@ -20,6 +20,7 @@ struct DeckPadSystemView: View {
     @State private var steamClientStatus: String?
     @State private var swapMB = LaunchSettings.globalSwapMB
     @State private var swapCoverage = LaunchSettings.globalSwapCoverage
+    @State private var skip32BitMP4 = (MadeiraConfig.get("env.MADEIRA_WG_VIDEO") == "0")
 
     // Real engine settings backed by the exact UserDefaults keys read by Madeira / Porthole
     @AppStorage(ExternalDisplay.enabledKey) private var useExternal = true
@@ -77,6 +78,7 @@ struct DeckPadSystemView: View {
             sharedRuntime.refresh()
             swapMB = LaunchSettings.globalSwapMB
             swapCoverage = LaunchSettings.globalSwapCoverage
+            skip32BitMP4 = (MadeiraConfig.get("env.MADEIRA_WG_VIDEO") == "0")
             session.refreshJIT()
         }
         .sheet(isPresented: $showAdvancedEnglish) {
@@ -564,6 +566,18 @@ struct DeckPadSystemView: View {
                 title: "精确浮点计算模式",
                 subtitle: "关闭可获得更高帧率；仅当个别老游戏物理/碰撞异常时开启。",
                 isOn: $preciseMath
+            )
+            Divider().overlay(DeckPadTheme.strokeSubtle)
+            toggleSetting(
+                title: "跳过 32 位游戏 MP4 片头视频（防黑屏）",
+                subtitle: "《隐秘的角落》已自动开启。其他 32 位 Unity/独立游戏若卡开场黑屏，可打开此开关跳过异常 MP4 视频转码。",
+                isOn: Binding(
+                    get: { skip32BitMP4 },
+                    set: { on in
+                        skip32BitMP4 = on
+                        _ = MadeiraConfig.set("env.MADEIRA_WG_VIDEO", on ? "0" : nil)
+                    }
+                )
             )
             Divider().overlay(DeckPadTheme.strokeSubtle)
             VStack(alignment: .leading, spacing: 8) {

@@ -71,13 +71,19 @@ final class CustomControlsView: UIView, UIGestureRecognizerDelegate {
         redoStack.removeAll(); onHistory?()
     }
 
-    func undo() { step(from: &undoStack, to: &redoStack) }
-    func redo() { step(from: &redoStack, to: &undoStack) }
-    private func step(from: inout [TouchLayout], to: inout [TouchLayout]) {
-        guard let current = layout, let previous = from.popLast() else { return }
+    func undo() {
+        guard step(from: &undoStack, to: &redoStack) else { return }
+        rebuildKeepingSelection(); commit(); onHistory?()
+    }
+    func redo() {
+        guard step(from: &redoStack, to: &undoStack) else { return }
+        rebuildKeepingSelection(); commit(); onHistory?()
+    }
+    private func step(from: inout [TouchLayout], to: inout [TouchLayout]) -> Bool {
+        guard let current = layout, let previous = from.popLast() else { return false }
         to.append(current)
         layout = previous
-        rebuildKeepingSelection(); commit(); onHistory?()
+        return true
     }
     /// `move` carries the whole selection: where each control was when the finger went down, and which one the finger holds. `box` draws a rectangle across empty space and selects what it covers.
     private enum Drag { case move(primary: UUID, grab: CGSize, from: [TouchControlSpec]), resize(id: UUID), box(from: CGPoint, keep: [UUID]) }

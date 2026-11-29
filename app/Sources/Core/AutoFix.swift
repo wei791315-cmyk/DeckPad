@@ -218,6 +218,13 @@ enum AutoFix {
              endings: [.early, .unexpected, .stopped],
              change: .throughSteam,
              suits: { $0.runsDirectly }),
+        Rule(id: "wg-video-conversion-hang", title: "32 位游戏开场视频转码卡黑屏",
+             reason: "游戏尝试播放 32 位 MP4 开场视频时触发 GStreamer 色彩空间转码不支持，导致画面一直停在黑屏。",
+             done: "已自动为该游戏关闭 32 位 MP4 视频转码（env.MADEIRA_WG_VIDEO = 0），下次启动将跳过卡死片头。",
+             all: ["GStreamer doesn't support video conversion"],
+             endings: [.early, .unexpected, .stopped],
+             change: .config(key: "env.MADEIRA_WG_VIDEO", line: "env.MADEIRA_WG_VIDEO = 0"),
+             suits: { !hasConfigKey($0.configText, "env.MADEIRA_WG_VIDEO") }),
     ]
 
     /// Fixes that do not come from a line of the log but from what is known about the game: Madeira's or Porthole's tested setup, and what people who say it works use. They are
