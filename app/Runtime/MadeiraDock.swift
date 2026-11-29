@@ -459,6 +459,7 @@ enum MadeiraDock {
         if let url = transferURL { try? FileManager.default.removeItem(at: url) }
         unsetenv("MADEIRA_DOCK_AUTH_FILE")
         unsetenv("MADEIRA_DOCK_OFFLINE")
+        DockOffline.steamUnreachable = false
     }
 
     /// Writes the one-use transfer to protected Application Support storage
@@ -660,6 +661,9 @@ enum DockOffline {
     private(set) static var sessionChoseSaved = false
     /// The game's own choice for the start about to be configured (set by the session before MadeiraDock.configure).
     nonisolated(unsafe) static var pendingOverride: Int?
+    /// Set by SessionController when Steam servers timed out or could not be reached right before launch
+    /// (for example when LocalDevVPN replaces a proxy VPN on iPadOS while Wi-Fi is still technically up).
+    nonisolated(unsafe) static var steamUnreachable = false
     private static var forcedOnline: Set<Int> {
         get { Set((UserDefaults.standard.array(forKey: forceOnlineKey) as? [Int]) ?? []) }
         set { UserDefaults.standard.set(Array(newValue), forKey: forceOnlineKey) }
@@ -678,13 +682,15 @@ enum DockOffline {
     static func configure(appID: Int, override: Int? = nil) {
         sessionApp = appID
         sessionMarked = false
-        let down = enabled && networkDown
-        let choice = down ? (use: false, why: "no network") : savedStart(appID: appID, override: override)
+        let unreachableOffline = enabled && steamUnreachable && accountSaved != nil && override != 1
+        let down = (enabled && networkDown) || unreachableOffline
+        let choice = down ? (use: false, why: unreachableOffline ? "Steam 服务器超时，自动切换离线模式" : "无网络连接") : savedStart(appID: appID, override: override)
         sessionChoseSaved = choice.use
         let offline = down || choice.use
         if offline { setenv("MADEIRA_DOCK_OFFLINE", "1", 1) } else { unsetenv("MADEIRA_DOCK_OFFLINE") }
+        if unreachableOffline { SteamLog.event("[dock-offline] Steam unreachable before launch while offline sign-in is ready: forcing MADEIRA_DOCK_OFFLINE=1") }
         if !down { SteamLog.event("[dock-offline] saved sign-in start: \(choice.use ? "yes" : "no") (\(choice.why))") }
-        SteamLog.event("[dock-offline] enabled=\(enabled ? 1 : 0) network=\(networkDown ? "down" : "up") request=\(offline ? 1 : 0) account-saved=\(accountSaved != nil ? 1 : 0) game-started-online=\(verified(appID) != nil ? 1 : 0)")
+        SteamLog.event("[dock-offline] enabled=\(enabled ? 1 : 0) network=\(networkDown ? "down" : "up") unreachable=\(steamUnreachable ? 1 : 0) request=\(offline ? 1 : 0) account-saved=\(accountSaved != nil ? 1 : 0) game-started-online=\(verified(appID) != nil ? 1 : 0)")
     }
 
     /// Follows the host's report (MadeiraDockModel.watchReport): an online start

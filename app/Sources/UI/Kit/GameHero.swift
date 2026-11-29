@@ -15,7 +15,7 @@ struct GameHero<Chips: View>: View {
     let id: UUID
     let name: String
     let stats: [GameHeroStat]
-    var playTitle = "Play"
+    var playTitle = "开始游戏"
     var playEnabled = true
     let play: () -> Void
     /// Set when the hero carries its own Back button (the side pane); the stacked page has one in a bar above.
@@ -28,12 +28,12 @@ struct GameHero<Chips: View>: View {
         VStack(alignment: .leading, spacing: compact ? 10 : 16) {
             if compact {
                 HStack(spacing: 10) {
-                    if let back { PillButton(id: "gp-back", title: "Home", symbol: "chevron.left", action: back) }
+                    if let back { PillButton(id: "gp-back", title: "返回首页", symbol: "chevron.left", action: back) }
                     Spacer(minLength: 0)
                     playButton
                 }
             } else if let back {
-                PillButton(id: "gp-back", title: "Home", symbol: "chevron.left", action: back)
+                PillButton(id: "gp-back", title: "返回首页", symbol: "chevron.left", action: back)
             }
             artCard
             FlowLayout(spacing: 8) { chips }
@@ -97,7 +97,7 @@ struct StoreHero<Art: View, Chips: View, Actions: View>: View {
     let stats: [GameHeroStat]
     /// Set when the hero carries its own Back button (the side pane); the stacked page has one in a bar above.
     var back: (() -> Void)?
-    var backTitle = "Back"
+    var backTitle = "返回"
     var compact = false
     @ViewBuilder var art: Art
     @ViewBuilder var chips: Chips

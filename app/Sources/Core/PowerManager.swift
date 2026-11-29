@@ -17,20 +17,20 @@ enum PowerMode: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .performance: "Performance"
-        case .balanced: "Balanced"
-        case .saver: "Battery saver"
-        case .auto: "Auto"
+        case .performance: "性能模式"
+        case .balanced: "均衡模式"
+        case .saver: "省电模式"
+        case .auto: "自动调节"
         }
     }
     /// The refresh rate the screen can reach (120 on ProMotion, otherwise 60).
     static var screenMaxFPS: Int { max(60, UIScreen.main.maximumFramesPerSecond) }
     var detail: String {
         switch self {
-        case .performance: PowerMode.screenMaxFPS > 60 ? "up to \(PowerMode.screenMaxFPS) FPS" : "60 FPS"
+        case .performance: PowerMode.screenMaxFPS > 60 ? "最高 \(PowerMode.screenMaxFPS) FPS" : "60 FPS"
         case .balanced: "30 FPS"
-        case .saver: "30 FPS + Eco"
-        case .auto: "60 FPS, steady 30 when the phone slows down"
+        case .saver: "30 FPS + 节能"
+        case .auto: "60 FPS，发热降频时稳 30 FPS"
         }
     }
 }

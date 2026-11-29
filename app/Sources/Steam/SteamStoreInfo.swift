@@ -18,7 +18,7 @@ struct SteamReviewSummary: Codable, Equatable {
 enum SteamDeckStatus: Int, Codable {
     case unknown = 0, unsupported = 1, playable = 2, verified = 3
     var title: String {
-        switch self { case .verified: "Deck Verified"; case .playable: "Deck Playable"; case .unsupported: "Deck Unsupported"; case .unknown: "Deck not rated" }
+        switch self { case .verified: "Steam Deck 已验证"; case .playable: "Steam Deck 可玩"; case .unsupported: "Steam Deck 不支持"; case .unknown: "未评级" }
     }
 }
 

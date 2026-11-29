@@ -21,22 +21,22 @@ struct ChangeProgramSheet: View {
     }
 
     var body: some View {
-        GameSubSheet(title: "Choose the program", scope: scope, close: close) {
-            SettingsGroup(title: "Now") {
+        GameSubSheet(title: "选择启动程序", scope: scope, close: close) {
+            SettingsGroup(title: "当前程序") {
                 RowBase(id: "cp-now", symbol: "terminal.fill", title: game.exe.split(separator: "\\").last.map(String.init) ?? game.exe, subtitle: game.exe, action: {}) { EmptyView() }
             }
             if let programs {
                 if programs.isEmpty {
-                    Text("No programs were found in \(rootPath).").font(.footnote).foregroundStyle(Theme.textDim).padding(.horizontal, 6)
+                    Text("在 \(rootPath) 下未找到其他可执行文件。").font(.footnote).foregroundStyle(Theme.textDim).padding(.horizontal, 6)
                 } else {
-                    ProgramChooserView(name: game.name, programs: programs, actionTitle: "Use this program") { pick($0.file.path) }
+                    ProgramChooserView(name: game.name, programs: programs, actionTitle: "使用此程序") { pick($0.file.path) }
                 }
             } else {
-                HStack(spacing: 10) { ProgressView().tint(Theme.accent); Text("Looking in the game\u{2019}s folder\u{2026}").foregroundStyle(Theme.textDim) }.padding(.horizontal, 6)
+                HStack(spacing: 10) { ProgressView().tint(Theme.accent); Text("正在扫描游戏目录…").foregroundStyle(Theme.textDim) }.padding(.horizontal, 6)
             }
-            SettingsGroup(title: "Somewhere else") {
-                TextFieldRow(id: "cp-path", symbol: "pencil", title: "Program", placeholder: #"C:\Games\Foo\foo.exe"#, monospaced: true, text: $manual)
-                PillButton(id: "cp-go", title: "Use this path", symbol: "checkmark", style: .primary, enabled: !manual.trimmingCharacters(in: .whitespaces).isEmpty) { pick(manual) }
+            SettingsGroup(title: "手动输入路径") {
+                TextFieldRow(id: "cp-path", symbol: "pencil", title: "程序路径", placeholder: #"C:\Games\Foo\foo.exe"#, monospaced: true, text: $manual)
+                PillButton(id: "cp-go", title: "使用此路径", symbol: "checkmark", style: .primary, enabled: !manual.trimmingCharacters(in: .whitespaces).isEmpty) { pick(manual) }
             }
         }
         .task {

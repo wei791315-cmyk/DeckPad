@@ -17,6 +17,7 @@ struct DeckPadHomeView: View {
     @ObservedObject private var drive = ExternalLibrary.shared
     @ObservedObject private var controllers = SteamControllers.shared
     @State private var vcRuntime = VCRuntimeInstaller.shared
+    @State private var sharedRuntime = DeckPadSharedRuntimeInstaller.shared
 
     @State private var selectedID: UUID?
     @State private var searchText = ""
@@ -92,6 +93,7 @@ struct DeckPadHomeView: View {
         .onAppear {
             session.refreshJIT()
             steamClientInstalled = MadeiraDock.clientInstalled
+            sharedRuntime.refresh()
             if selectedID == nil { selectedID = sortedGames.first?.id }
         }
         .task(id: model.games.map(\.id)) {
@@ -144,7 +146,73 @@ struct DeckPadHomeView: View {
             if !steamClientInstalled || steamClientBusy {
                 steamClientNoticeCard
             }
+
+            if steam.signedIn && (!sharedRuntime.installed || sharedRuntime.busy) {
+                sharedRuntimeNoticeCard
+            }
         }
+    }
+
+    private var sharedRuntimeNoticeCard: some View {
+        let phase = sharedRuntime.phase
+        var tint: Color = DeckPadTheme.indigo
+        var title = "建议预装 Steamworks 公共运行库（App 228980）"
+        var detail = "请趁现在开着 Steam 加速器提前一键装好；切换 LocalDevVPN 启动游戏时不会因拉取公共运行库超时而卡蓝/黑屏。"
+        var progress: Double? = nil
+        switch phase {
+        case .downloading(let fraction, let text):
+            title = text
+            detail = "正在通过 Steam 内容服务器下载 Steamworks Common Redistributables..."
+            progress = fraction > 0 ? fraction : nil
+        case .failed(let msg):
+            tint = DeckPadTheme.crimson
+            title = "Steamworks 公共运行库下载未完成"
+            detail = msg
+        case .idle:
+            break
+        }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
+                Image(systemName: "shippingbox.and.arrow.backward.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 36, height: 36)
+                    .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(DeckPadTheme.textPrimary)
+                    Text(detail)
+                        .font(.system(size: 12))
+                        .foregroundStyle(DeckPadTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 12)
+                if sharedRuntime.busy {
+                    ProgressView().tint(tint).padding(.horizontal, 12)
+                } else {
+                    Button {
+                        Task { await DeckPadSharedRuntimeInstaller.shared.install() }
+                    } label: {
+                        Text(tint == DeckPadTheme.crimson ? "重试下载" : "一键预装")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 9)
+                            .background(tint, in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if let progress {
+                ProgressView(value: progress).tint(tint)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(DeckPadTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(tint.opacity(0.38), lineWidth: 1).allowsHitTesting(false))
     }
 
     private var steamClientNoticeCard: some View {

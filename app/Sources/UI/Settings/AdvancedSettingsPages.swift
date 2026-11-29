@@ -26,30 +26,30 @@ struct AdvancedPage: View {
     private var optionCount: Int { EngineOptions.groups.reduce(0) { $0 + $1.options.count } }
 
     private var hub: some View {
-        PageScaffold(title: "Advanced", symbol: "wrench.and.screwdriver.fill", subtitle: "Engine switches and diagnostics") {
-            Text("Most people never need this page. Everything here starts on its default, which is what Porthole was tested with.")
+        PageScaffold(title: "高级选项与诊断", symbol: "wrench.and.screwdriver.fill", subtitle: "底层引擎参数、运行库与日志") {
+            Text("常规游玩保持默认即可；如遇到黑屏、蓝屏或闪退，可在此查看日志或调整底层引擎开关。")
                 .font(.footnote).foregroundStyle(Theme.textDim).padding(.horizontal, 6)
-            SettingsGroup(title: "Options") {
-                ToggleRow(id: "ad-tech", symbol: "slider.horizontal.3", title: "Show technical options",
-                          info: "Shows swap and video memory, shader math, tunnel and JIT status, and technical readouts. Most people never need them.", isOn: $advanced)
-                ToggleRow(id: "ad-pool", symbol: "memorychip", title: "Bigger code pool when the game allows it",
-                          info: "The emulator keeps a stretch of memory free for the rare game that can only load at one fixed address. When none of a game's programs needs it, this gives it back so the code pool can be larger (fewer freezes in big games). Turn it off to go back to the previous behaviour if a game that started before no longer does.",
+            SettingsGroup(title: "显示与内存池") {
+                ToggleRow(id: "ad-tech", symbol: "slider.horizontal.3", title: "显示全部技术参数开关",
+                          info: "在设置与游戏页面中显示 Swap、显存上限、着色器精度、隧道和 JIT 详细参数。", isOn: $advanced)
+                ToggleRow(id: "ad-pool", symbol: "memorychip", title: "允许时扩大转译代码池",
+                          info: "当游戏不需要固定基址加载时释放预留段以扩大 JIT 代码池，减少大型游戏卡死。",
                           isOn: $releaseExeWindow)
             }
-            SettingsGroup(title: "Engine", note: "The switches of the game engine that have no screen of their own.") {
-                ActionRow(id: SettingsSub.engineGroups.rowID, symbol: "slider.horizontal.2.square", title: "Engine options",
-                          subtitle: "\(optionCount) options in \(EngineOptions.groups.count) groups",
-                          detail: changedCount == 0 ? nil : "\(changedCount) changed") { router.settingsSub = .engineGroups }
+            SettingsGroup(title: "底层引擎", note: "细粒度 Madeira 引擎参数开关。") {
+                ActionRow(id: SettingsSub.engineGroups.rowID, symbol: "slider.horizontal.2.square", title: "引擎参数分组",
+                          subtitle: "共 \(EngineOptions.groups.count) 个分组、\(optionCount) 项参数",
+                          detail: changedCount == 0 ? nil : "已改 \(changedCount) 项") { router.settingsSub = .engineGroups }
             }
-            SettingsGroup(title: "Windows") {
-                ActionRow(id: SettingsSub.components.rowID, symbol: "shippingbox.fill", title: "Windows components",
-                          subtitle: "Visual C++ runtime: \(vc.available ? "ready" : "not installed") \u{00B7} .NET: \(WineMonoModel.available ? "ready" : "not installed") \u{00B7} Web pages: \(WineGeckoModel.available ? "ready" : "not installed")") { router.settingsSub = .components }
+            SettingsGroup(title: "Windows 运行库") {
+                ActionRow(id: SettingsSub.components.rowID, symbol: "shippingbox.fill", title: "Windows 运行库组件",
+                          subtitle: "VC++：\(vc.available ? "已就绪" : "未安装") · .NET：\(WineMonoModel.available ? "已就绪" : "未安装") · 网页内核：\(WineGeckoModel.available ? "已就绪" : "未安装")") { router.settingsSub = .components }
             }
-            SettingsGroup(title: "Safety and testing") {
-                ActionRow(id: SettingsSub.links.rowID, symbol: "link", title: "Links and remote control",
-                          subtitle: "What a porthole:// link may do") { router.settingsSub = .links }
-                ActionRow(id: SettingsSub.diagnostics.rowID, symbol: "stethoscope", title: "Diagnostics",
-                          subtitle: "The log, window pictures and Wine debug channels") { router.settingsSub = .diagnostics }
+            SettingsGroup(title: "诊断与排错") {
+                ActionRow(id: SettingsSub.links.rowID, symbol: "link", title: "外部链接与远程控制",
+                          subtitle: "管理 porthole:// 协议调用权限") { router.settingsSub = .links }
+                ActionRow(id: SettingsSub.diagnostics.rowID, symbol: "stethoscope", title: "运行日志与诊断工具",
+                          subtitle: "查看日志、窗口截图与 Wine 调试通道") { router.settingsSub = .diagnostics }
             }
         }
     }
@@ -147,11 +147,11 @@ struct DiagnosticsPage: View {
     var body: some View {
         SubPage(sub: .diagnostics, symbol: "stethoscope") {
             LogPage()
-            SettingsGroup(title: "Debugging", note: "For finding out why something looks or behaves wrong. Leave these off normally.") {
-                ToggleRow(id: "ad-pics", symbol: "photo.on.rectangle", title: "Save window pictures",
-                          info: "Saves a picture of every Windows window about every 2 seconds to Files > Porthole > surfdump. Use them to report a window that looks wrong. Leave off normally.", isOn: $dumpSurfaces)
-                TextFieldRow(id: "ad-debug", symbol: "terminal.fill", title: "Wine debug channels", placeholder: "for example +msg",
-                             info: "Advanced: records extra Wine messages in the log (for example +msg for window messages). Leave empty normally.", monospaced: true, text: $wineDebug)
+            SettingsGroup(title: "高级调试开关", note: "仅在排查画面或窗口异常时使用，平时保持关闭。") {
+                ToggleRow(id: "ad-pics", symbol: "photo.on.rectangle", title: "保存 Windows 窗口截图",
+                          info: "约每 2 秒保存一次 Windows 窗口画面到「文件 → DeckPad → surfdump」，平时请关闭。", isOn: $dumpSurfaces)
+                TextFieldRow(id: "ad-debug", symbol: "terminal.fill", title: "Wine 调试通道", placeholder: "例如 +msg",
+                             info: "高级项：在日志中输出额外 Wine 调试信息，平时留空即可。", monospaced: true, text: $wineDebug)
             }
         }
     }

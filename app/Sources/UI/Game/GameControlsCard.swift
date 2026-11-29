@@ -26,7 +26,7 @@ struct GameControlsCard: View {
     var body: some View {
         if let g = game {
             let layout = g.effectiveTouchLayout
-            SettingsGroup(title: "In use now") {
+            SettingsGroup(title: "当前生效操控") {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .center, spacing: 16) {
                         if let layout {
@@ -42,21 +42,21 @@ struct GameControlsCard: View {
                         Spacer(minLength: 0)
                     }
                     if let justMade {
-                        Label("\(justMade) is in use now. Try it to feel how it plays.", systemImage: "checkmark.circle.fill")
+                        Label("已切换为「\(justMade)」，点下方即可试用手感。", systemImage: "checkmark.circle.fill")
                             .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.good)
                     }
                     HStack(spacing: 10) {
-                        PillButton(id: "gc-try", title: "Try it", symbol: "hand.tap.fill", style: .primary) { sandbox = Request(edit: false) }
+                        PillButton(id: "gc-try", title: "试玩手感", symbol: "hand.tap.fill", style: .primary) { sandbox = Request(edit: false) }
                         if layout != nil {
-                            PillButton(id: "gc-edit", title: "Edit", symbol: "pencil") { sandbox = Request(edit: true) }
-                            PillButton(id: "gc-change", title: "Change layout", symbol: "rectangle.on.rectangle") { choosing = true }
+                            PillButton(id: "gc-edit", title: "编辑按键", symbol: "pencil") { sandbox = Request(edit: true) }
+                            PillButton(id: "gc-change", title: "更换布局", symbol: "rectangle.on.rectangle") { choosing = true }
                         }
                     }
                     if let layout, let line = LayoutCheck.run(layout, field: Self.field, scale: TouchButtonSize.factor(setting: UserDefaults.standard.string(forKey: TouchButtonSize.key),
                                                                                                                          isPad: UIDevice.current.userInterfaceIdiom == .pad),
                                                               mirrored: TouchHandedness.leftHanded).summary {
                         Button { sandbox = Request(edit: true) } label: {
-                            Label(line + " Tap to fix it in the editor.", systemImage: "exclamationmark.triangle.fill")
+                            Label(line + " 点此进入编辑器调整。", systemImage: "exclamationmark.triangle.fill")
                                 .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.warn).multilineTextAlignment(.leading)
                         }
                         .buttonStyle(.plain)
@@ -64,7 +64,7 @@ struct GameControlsCard: View {
                     }
                     if let popular {
                         Button { browsing = true } label: {
-                            Label("Popular with other players: \(popular.displayName) (\(popular.downloads) \(popular.downloads == 1 ? "download" : "downloads"))",
+                            Label("社区热门布局：\(popular.displayName)（\(popular.downloads) 次下载）",
                                   systemImage: "person.2.fill")
                                 .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.textDim).multilineTextAlignment(.leading)
                         }
@@ -78,14 +78,14 @@ struct GameControlsCard: View {
                 if let layout {
                     ControlsSandboxScreen(layout: layout, title: describe(g).title, startEditing: request.edit) { edited in
                         guard let now = game else { return }
-                        model.update(now) { GameLayouts.save(edited, into: &$0, named: "My layout") }
+                        model.update(now) { GameLayouts.save(edited, into: &$0, named: "我的布局") }
                     }
                 } else {
-                    ControlsSandboxScreen(layout: TouchLayout(), title: "On-screen controller", pad: SandboxPad.current) { _ in }
+                    ControlsSandboxScreen(layout: TouchLayout(), title: "屏幕虚拟手柄", pad: SandboxPad.current) { _ in }
                 }
             }
             .sheet(isPresented: $choosing) {
-                StarterLayoutPicker(title: "Change layout") { picked, title in
+                StarterLayoutPicker(title: "更换布局") { picked, title in
                     guard let now = game else { return }
                     model.update(now) { GameLayouts.addSet(picked, named: title, to: &$0) }
                     justMade = title
@@ -99,10 +99,10 @@ struct GameControlsCard: View {
 
     /// The name and one line for what is in use.
     private func describe(_ g: Game) -> (title: String, detail: String) {
-        if g.effectiveTouchLayout == nil { return ("On-screen game controller", "An Xbox-style controller drawn on the screen. How it looks and how big it is are in the game's menu, under Controls.") }
-        if let set = g.activeBindSet, set.touch != nil { return (set.name, "A layout of your own for this game. Your default controls and your other layouts are kept.") }
+        if g.effectiveTouchLayout == nil { return ("屏幕虚拟手柄", "在屏幕上叠加 Xbox 风格手柄，可在游戏内菜单随时调整样式与大小。") }
+        if let set = g.activeBindSet, set.touch != nil { return (set.name, "该游戏的专属触控布局，不影响全局默认布局与其他游戏。") }
         let kind = DefaultControls.current.kind.title
-        return (kind, "Your default controls. Editing makes a copy just for this game; the default stays as it is.")
+        return (kind, "当前使用全局默认操控；点击编辑会为该游戏创建独立副本。")
     }
 
     /// The most popular touch layout other players shared for this game, if the sharing service has one (quietly nothing when it does not).

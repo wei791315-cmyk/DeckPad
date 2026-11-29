@@ -53,7 +53,7 @@ enum LastRun {
     }
 
     /// How long, in the words a person uses.
-    static func duration(minutes: Int) -> String { minutes < 1 ? "less than a minute" : minutes == 1 ? "1 minute" : "\(minutes) minutes" }
+    static func duration(minutes: Int) -> String { minutes < 1 ? "不到 1 分钟" : "\(minutes) 分钟" }
 
     /// The sentence and the lines under it. `matched` are the rules the log fits (AutoFix.matches); their reasons are already plain.
     /// `installNote` says something about how this copy of the app was installed that bears on a bad end (no extra memory); it is told only when memory is the likely cause.
@@ -61,32 +61,32 @@ enum LastRun {
         var details: [String] = []
         let headline: String
         if let failure = launchFailure(in: evidence) {
-            headline = "It could not start."
+            headline = "未能成功启动游戏。"
             details.append(failure)
         } else {
             switch end {
-            case .crashed: headline = "Porthole was closed while the game ran, \(duration(minutes: minutes)) in."
-            case .stopped: headline = "The game was stopped while it was starting."
-            case .early: headline = "It ended after \(duration(minutes: minutes)), before it got going."
-            case .normal: headline = "It ended after \(duration(minutes: minutes))."
+            case .crashed: headline = "游戏运行 \(duration(minutes: minutes)) 后 DeckPad 被系统关闭。"
+            case .stopped: headline = "游戏在启动过程中被手动停止。"
+            case .early: headline = "游戏运行 \(duration(minutes: minutes)) 后提前退出。"
+            case .normal: headline = "游戏正常运行了 \(duration(minutes: minutes))。"
             }
         }
         for rule in matched where !details.contains(rule.reason) { details.append(rule.reason) }
         let warnings = evidence.count("[mem-pressure] CRITICAL")
         if warnings > 0, end != .normal, !matched.contains(where: { $0.id.hasPrefix("memory") }) {
-            var line = "iOS warned \(warnings == 1 ? "once" : "\(warnings) times") that memory was almost full."
-            if swapMB == 0 { line += " Swap is off for this game (More options > Memory)." }
-            else { line += " Swap is \(swapMB >= 1024 ? "\(swapMB / 1024) GB" : "\(swapMB) MB")\(swapCoverage.isEmpty ? "" : " (coverage \(swapCoverage))")." }
+            var line = "iPadOS 触发了 \(warnings) 次内存严重不足警告。"
+            if swapMB == 0 { line += "当前该游戏未开启虚拟内存 Swap（可在「更多选项 → 内存」中开启）。" }
+            else { line += "当前 Swap 为 \(swapMB >= 1024 ? "\(swapMB / 1024) GB" : "\(swapMB) MB")\(swapCoverage.isEmpty ? "" : "（覆盖模式 \(swapCoverage)）")。" }
             details.append(line)
         }
         if let mem = memorySummary(in: evidence), mem.appMB >= 1500 {
-            var line = "The game used up to \(gigabytes(mem.appMB)) of memory (graphics up to \(gigabytes(mem.gpuMB)))."
-            if end != .normal, warnings > 0 || end == .crashed { line += " Close other apps before starting, keep swap on for this game (More options > Memory), and lower the game's own texture quality or resolution to give it room." }
+            var line = "本次峰值内存占用 \(gigabytes(mem.appMB))（显存峰值 \(gigabytes(mem.gpuMB))）。"
+            if end != .normal, warnings > 0 || end == .crashed { line += "建议启动前清理其他后台 App，保持 4 GB Swap 开启，并适当降低游戏内贴图质量或分辨率。" }
             details.append(line)
         }
         if let note = installNote, end != .normal, warnings > 0 || end == .crashed, !details.contains(note) { details.append(note) }
-        if end == .normal, evidence.maxFPS > 0 { details.append("The best frame rate it showed was \(evidence.maxFPS).") }
-        if details.isEmpty, end != .normal { details.append("The log shows no known cause. Share it from here, or send a report from the game's page.") }
+        if end == .normal, evidence.maxFPS > 0 { details.append("本次运行最高帧率：\(evidence.maxFPS) FPS。") }
+        if details.isEmpty, end != .normal { details.append("日志未匹配到单一明确报错。点击下方「分享本次游戏日志」可查看完整运行记录。") }
         return (headline, details)
     }
 }

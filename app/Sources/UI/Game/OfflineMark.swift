@@ -16,32 +16,33 @@ struct OfflineMarkRow: View {
     var body: some View {
         let mark = DockOffline.mark(appID, preparedOnline: preparedOnline)
         let ready: Bool = { if case .ready = mark { return true } else { return false } }()
-        ValueRow(id: "gp-offline", symbol: ready ? "checkmark.circle.fill" : "wifi.exclamationmark", title: "Offline play", value: Self.line(mark),
+        ValueRow(id: "gp-offline", symbol: ready ? "checkmark.circle.fill" : "wifi.exclamationmark", title: "离线游玩", value: Self.line(mark),
                  statusColor: ready ? Theme.good : nil) { explain = true }
             .id(tick)
             .task { preparedOnline = MadeiraDock.games(drive: AppModel.driveC).first { $0.id == appID }?.customExecutables ?? false }
             .onReceive(NotificationCenter.default.publisher(for: DockOffline.changed)) { _ in tick += 1 }
-            .alert(ready ? "Can be played offline" : "Not ready for offline play yet", isPresented: $explain) {
-                Button("OK", role: .cancel) {}
+            .alert(ready ? "支持离线游玩" : "暂未就绪离线游玩", isPresented: $explain) {
+                Button("知道了", role: .cancel) {}
             } message: { Text(Self.explanation(mark)) }
     }
 
     static func line(_ mark: DockOffline.Mark) -> String {
         switch mark {
-        case .ready: return "Ready"
-        case .needsFirstStart: return "Start once online"
-        case .needsOnline: return "Start a game online first"
+        case .ready: return "已就绪"
+        case .needsFirstStart: return "需联网首启一次"
+        case .needsOnline: return "需先联网启动过任意游戏"
         }
     }
 
     static func explanation(_ mark: DockOffline.Mark) -> String {
         switch mark {
         case .ready(let saved):
-            return "Steam signed in online on this device on \(saved.formatted(date: .abbreviated, time: .omitted)) and can now sign this account in without a connection. With no internet, Porthole asks Steam to start the game offline; Steam checks its saved sign-in and its saved list of your licences each time. Its offline sign-in expires after a while, so start a game online now and then. A game that needs its own servers still needs them."
+            let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateStyle = .medium; f.timeStyle = .none
+            return "Steam 已于 \(f.string(from: saved)) 在本机保存了离线凭证。断网或开启 LocalDevVPN 无法连上 Steam 时，DeckPad 会自动请求 Steam 离线启动游戏并核验本地授权缓存（离线凭证有效期过后需重新联网启动一次；纯联机游戏仍需网络）。"
         case .needsFirstStart:
-            return "Steam can sign this account in offline, but it prepares this game's program for your account the first time it starts, and that needs a connection. Start this game once while you are online."
+            return "账号已支持离线登录，但这款游戏首次启动需联网生成专属可执行文件，请先联网启动一次。"
         case .needsOnline:
-            return "Steam has not saved an offline sign-in on this device yet. Start any Steam game once while you are online (through Steam, not Run directly); after that, installed games can start without a connection."
+            return "本机尚未保存 Steam 离线凭证。请先在可连接 Steam 的网络环境下通过 Steam 模式启动任意一款游戏，之后即可离线启动已安装游戏。"
         }
     }
 }

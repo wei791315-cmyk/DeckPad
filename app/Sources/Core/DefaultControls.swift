@@ -23,14 +23,14 @@ struct DefaultControls: Codable, Equatable {
             self = Kind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .universal
         }
         var title: String {
-            switch self { case .universal: "Universal"; case .onScreenPad: "On-screen controller"; case .gamepad: "Gamepad layout"; case .custom: "My own layout" }
+            switch self { case .universal: "通用键鼠触控"; case .onScreenPad: "屏幕虚拟手柄"; case .gamepad: "自定义手柄布局"; case .custom: "我的自定义布局" }
         }
         var detail: String {
             switch self {
-            case .universal: "W A S D, mouse buttons, keys and a Look switch."
-            case .onScreenPad: "A console pad drawn on screen."
-            case .gamepad: "Gamepad buttons you can move and resize."
-            case .custom: "Save one from a game's menu."
+            case .universal: "WASD 摇杆、鼠标按键、常用键与视角切换。"
+            case .onScreenPad: "屏幕叠加主机风格虚拟手柄。"
+            case .gamepad: "可自由移动和缩放的手柄按键。"
+            case .custom: "从游戏内菜单保存的个人布局。"
             }
         }
     }

@@ -498,6 +498,22 @@ final class SteamStore: ObservableObject {
             let exe = Self.windowsExecutable(for: game, folder: folder, external: access != nil)
             SteamLog.event("[steam-depot] installed app=\(id) exe=\(exe == nil ? "none" : "found")\(access != nil ? " (SSD)" : "")")
             onInstalled?(game, exe)
+            // Pre-install Steamworks Common Redistributables (app 228980) while Steam network is still active,
+            // so switching to LocalDevVPN later will not fail trying to fetch 228980 at game launch time.
+            let neededShared = SteamSharedApps.needed(by: info.depots, gameID: id)
+            let localSteamApps = SteamInstallPaths.steamApps(drive: AppModel.driveC)
+            for sharedID in neededShared where !SteamSharedApps.isInstalled(appID: sharedID, steamApps: localSteamApps) {
+                if let sharedName = SteamSharedApps.known[sharedID] {
+                    SteamLog.event("[shared-apps] pre-installing \(sharedName) (app \(sharedID)) after \(id) finished")
+                    do {
+                        try FileManager.default.createDirectory(at: localSteamApps.appendingPathComponent("common", isDirectory: true), withIntermediateDirectories: true)
+                        _ = try await service.install(appID: sharedID, name: sharedName, steamApps: localSteamApps) { _ in }
+                        SteamLog.event("[shared-apps] pre-installed \(sharedName) successfully")
+                    } catch {
+                        SteamLog.event("[shared-apps] pre-install \(sharedName) skipped: \((error as? SteamContentError)?.message ?? error.localizedDescription)")
+                    }
+                }
+            }
             outcome = .completed
         } catch {
             if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {

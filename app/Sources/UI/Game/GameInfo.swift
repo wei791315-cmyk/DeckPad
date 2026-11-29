@@ -6,11 +6,11 @@ import Foundation
 enum GameInfo {
     static func duration(_ seconds: Double) -> String {
         let m = Int(seconds / 60)
-        if m < 1 { return seconds > 0 ? "Under a minute" : "None yet" }
-        return m >= 60 ? "\(m / 60) h \(m % 60) min" : "\(m) min"
+        if m < 1 { return seconds > 0 ? "不足 1 分钟" : "尚未游玩" }
+        return m >= 60 ? "\(m / 60) 小时 \(m % 60) 分" : "\(m) 分钟"
     }
 
-    static func coverageName(_ v: String) -> String { v == "blocks" ? "All 1 MB+" : v == "wide" ? "1 MB+ and overflow" : v == "broad" ? "Broad" : "Large (8 MB+)" }
+    static func coverageName(_ v: String) -> String { v == "blocks" ? "1 MB+ 全部块" : v == "wide" ? "1 MB+ 及溢出（推荐）" : v == "broad" ? "广泛覆盖" : "大块（8 MB+）" }
 
     /// Bytes under the game's install folder (a Steam game's folder, else the top-level folder it lives in), or nil when the folder cannot be found.
     static func folderBytes(for g: Game) async -> Int64? {
@@ -29,9 +29,9 @@ enum GameInfo {
         }.value
     }
 
-    /// The same as text, or "Unknown".
+    /// The same as text, or "未知".
     static func folderSize(for g: Game) async -> String {
-        guard let bytes = await folderBytes(for: g) else { return "Unknown" }
+        guard let bytes = await folderBytes(for: g) else { return "未知" }
         return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 }

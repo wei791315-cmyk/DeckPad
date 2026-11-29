@@ -49,37 +49,37 @@ final class SteamCloudActions: ObservableObject {
 
     /// The short line the card on the game's page shows.
     var cardLine: String {
-        if checking && preview == nil { return "Checking your saves\u{2026}" }
+        if checking && preview == nil { return "正在检查云存档…" }
         if let preview { return preview.summary }
-        return checkFailure == nil ? "Compare this device with Steam" : "Tap to try again"
+        return checkFailure == nil ? "比对本机与 Steam 云存档" : "点击重试"
     }
 
     func download(appID: Int) {
-        run(appID, "Looking at your saves on Steam\u{2026}") { [self] in
+        run(appID, "正在获取 Steam 云端存档…") { [self] in
             let report = try await SteamService.shared.cloudDownload(appID: appID, driveC: AppModel.driveC, installFolder: Self.installFolder(appID: appID)) { done, total, name in
-                Task { @MainActor in self.progress = "\(name) (\(done) of \(total))" }
+                Task { @MainActor in self.progress = "\(name)（\(done)/\(total)）" }
             }
             var out: [String] = []
-            out.append(report.downloaded.isEmpty ? "Nothing new to download." : "Downloaded \(report.downloaded.count) file\(report.downloaded.count == 1 ? "" : "s").")
-            if report.upToDate > 0 { out.append("\(report.upToDate) already the same here.") }
-            if !report.keptNewerLocal.isEmpty { out.append("\(report.keptNewerLocal.count) file\(report.keptNewerLocal.count == 1 ? " is" : "s are") newer on this device and were kept. Upload sends them.") }
-            if !report.conflicts.isEmpty { out.append("\(report.conflicts.count) file\(report.conflicts.count == 1 ? " was" : "s were") changed on this device and on Steam since the last sync, and were left as they are.") }
-            if !report.failed.isEmpty { out.append("\(report.failed.count) could not be downloaded.") }
+            out.append(report.downloaded.isEmpty ? "没有需要下载的新存档。" : "已下载 \(report.downloaded.count) 个存档文件。")
+            if report.upToDate > 0 { out.append("有 \(report.upToDate) 个文件本机已为最新。") }
+            if !report.keptNewerLocal.isEmpty { out.append("有 \(report.keptNewerLocal.count) 个本机较新文件已保留，可点上传同步到云端。") }
+            if !report.conflicts.isEmpty { out.append("有 \(report.conflicts.count) 个文件在双端均有修改，已保持原样未覆盖。") }
+            if !report.failed.isEmpty { out.append("有 \(report.failed.count) 个文件下载失败。") }
             return out
         }
     }
 
     func upload(appID: Int) {
-        run(appID, "Looking at your saves on this device\u{2026}") { [self] in
-            let report = try await SteamService.shared.cloudUpload(appID: appID, driveC: AppModel.driveC, installFolder: Self.installFolder(appID: appID), machineName: "Porthole (\(UIDevice.current.model))") { done, total, name in
-                Task { @MainActor in self.progress = "\(name) (\(done) of \(total))" }
+        run(appID, "正在扫描本机存档…") { [self] in
+            let report = try await SteamService.shared.cloudUpload(appID: appID, driveC: AppModel.driveC, installFolder: Self.installFolder(appID: appID), machineName: "DeckPad (\(UIDevice.current.model))") { done, total, name in
+                Task { @MainActor in self.progress = "\(name)（\(done)/\(total)）" }
             }
             var out: [String] = []
-            if !report.uploaded.isEmpty { out.append("Uploaded \(report.uploaded.count) file\(report.uploaded.count == 1 ? "" : "s") to Steam Cloud.") }
-            else if report.failed.isEmpty && report.conflicts.isEmpty { out.append("Nothing to upload: Steam already has what is on this device.") }
-            if !report.cloudNewer.isEmpty { out.append("\(report.cloudNewer.count) file\(report.cloudNewer.count == 1 ? " is" : "s are") newer on Steam. Download brings \(report.cloudNewer.count == 1 ? "it" : "them") here.") }
-            if !report.conflicts.isEmpty { out.append("\(report.conflicts.count) file\(report.conflicts.count == 1 ? " was" : "s were") changed here and on Steam since the last sync. Nothing was sent or replaced for \(report.conflicts.count == 1 ? "it" : "them"); both copies are as they were.") }
-            if !report.failed.isEmpty { out.append("\(report.failed.count) could not be uploaded. Try again in a moment.") }
+            if !report.uploaded.isEmpty { out.append("已上传 \(report.uploaded.count) 个存档文件至 Steam 云端。") }
+            else if report.failed.isEmpty && report.conflicts.isEmpty { out.append("无需上传：Steam 云端已与本机一致。") }
+            if !report.cloudNewer.isEmpty { out.append("有 \(report.cloudNewer.count) 个云端较新文件，可点下载获取。") }
+            if !report.conflicts.isEmpty { out.append("有 \(report.conflicts.count) 个文件双端冲突，未覆盖。") }
+            if !report.failed.isEmpty { out.append("有 \(report.failed.count) 个文件上传失败，请稍后重试。") }
             return out
         }
     }
@@ -109,10 +109,10 @@ struct SteamCloudCard: View {
     }
 
     var body: some View {
-        SettingsGroup(title: "Saves") {
-            ActionRow(id: "gp-cloud", symbol: "icloud.fill", title: "Steam Cloud",
+        SettingsGroup(title: "存档") {
+            ActionRow(id: "gp-cloud", symbol: "icloud.fill", title: "Steam 云存档",
                       subtitle: actions.cardLine, detail: actions.cardCount,
-                      info: "Keeps this game\u{2019}s saves the same here and in Steam Cloud, so your other devices see them too. Opens a page that lists what is waiting to be uploaded or downloaded.") { open() }
+                      info: "让本机存档与 Steam 云端保持同步，方便在电脑与 iPad 间无缝续玩。点击查看待上传与待下载文件。") { open() }
         }
         .task(id: store.signedIn) { if store.signedIn { actions.refresh(appID: appID, maxAge: 20) } }
     }
@@ -133,7 +133,7 @@ struct SteamCloudContent: View {
 
     @ViewBuilder private func fileList(_ title: String, _ items: [SteamCloudPreviewItem], note: String? = nil) -> some View {
         if !items.isEmpty {
-            SettingsGroup(title: "\(title) (\(items.count))", note: note) {
+            SettingsGroup(title: "\(title)（\(items.count)）", note: note) {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(items.prefix(25)) { item in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -142,7 +142,7 @@ struct SteamCloudContent: View {
                             Text(Self.size(item.size)).font(.footnote).foregroundStyle(Theme.textDim)
                         }
                     }
-                    if items.count > 25 { Text("and \(items.count - 25) more").font(.footnote).foregroundStyle(Theme.textDim) }
+                    if items.count > 25 { Text("其余 \(items.count - 25) 个文件未展开").font(.footnote).foregroundStyle(Theme.textDim) }
                 }
                 .padding(.horizontal, 6)
             }
@@ -154,29 +154,29 @@ struct SteamCloudContent: View {
         let preview = actions.preview
         let idle = !(actions.busy || actions.checking || held || !store.signedIn)
         VStack(alignment: .leading, spacing: 18) {
-            SettingsGroup(title: "Steam Cloud", note: "Compares \(name)\u{2019}s saves on this device with the ones in Steam Cloud. Nothing here runs by itself.") {
+            SettingsGroup(title: "Steam 云存档", note: "对比《\(name)》本机与 Steam 云端存档差异，点击下方按钮才会执行传输。") {
                 if actions.checking && preview == nil {
-                    HStack(spacing: 10) { ProgressView().tint(Theme.accent); Text("Checking your saves\u{2026}").font(.footnote).foregroundStyle(Theme.textDim) }.padding(.horizontal, 6)
+                    HStack(spacing: 10) { ProgressView().tint(Theme.accent); Text("正在比对云端存档…").font(.footnote).foregroundStyle(Theme.textDim) }.padding(.horizontal, 6)
                 } else if let preview {
                     Text(preview.summary).font(.system(size: 17, weight: .semibold, design: .rounded)).foregroundStyle(preview.isInStep ? Theme.text : Theme.accent).padding(.horizontal, 6)
                 }
                 if let message = actions.checkFailure { Text(message).font(.footnote).foregroundStyle(Theme.warn).padding(.horizontal, 6) }
             }
-            fileList("To upload", preview?.toUpload ?? [], note: "On this device and not on Steam yet, or changed here.")
-            fileList("To download", preview?.toDownload ?? [], note: "On Steam and missing or older here.")
-            fileList("Changed on both sides", preview?.conflicts ?? [], note: "Changed here and on Steam since the last sync. Neither button touches these.")
+            fileList("待上传", preview?.toUpload ?? [], note: "本机新增或有修改、尚未上传到 Steam 的存档。")
+            fileList("待下载", preview?.toDownload ?? [], note: "云端存在且本机缺失或版本较旧的存档。")
+            fileList("双端冲突", preview?.conflicts ?? [], note: "本机与云端均有修改，自动保留双方副本不做覆盖。")
             SettingsGroup {
-                ActionRow(id: "cloud-up", symbol: "icloud.and.arrow.up", title: preview.map { $0.toUpload.isEmpty ? "Upload saves to Steam" : "Upload \($0.toUpload.count) file\($0.toUpload.count == 1 ? "" : "s") to Steam" } ?? "Upload saves to Steam",
-                          subtitle: "Send what changed on this device",
-                          info: "Sends this game\u{2019}s save files that changed on this device to your Steam Cloud, so your other devices can download them. Files that are the same are skipped, nothing on Steam is deleted, and a save that changed both here and on Steam since the last sync is left alone and reported.",
+                ActionRow(id: "cloud-up", symbol: "icloud.and.arrow.up", title: preview.map { $0.toUpload.isEmpty ? "上传存档到 Steam" : "上传 \($0.toUpload.count) 个文件到 Steam" } ?? "上传存档到 Steam",
+                          subtitle: "将本机修改同步到云端",
+                          info: "将本机有变动的存档上传到 Steam 云端，未变动文件会自动跳过，不会删除云端已有文件。",
                           chevron: false) { actions.upload(appID: appID) }
                     .disabled(!idle || preview?.toUpload.isEmpty == true)
-                ActionRow(id: "cloud-down", symbol: "icloud.and.arrow.down", title: preview.map { $0.toDownload.isEmpty ? "Download saves from Steam" : "Download \($0.toDownload.count) file\($0.toDownload.count == 1 ? "" : "s") from Steam" } ?? "Download saves from Steam",
-                          subtitle: "Bring Steam\u{2019}s copies here",
-                          info: "Downloads this game\u{2019}s saves from your Steam Cloud. A save that is newer on this device is kept. A different, older one is replaced and the old copy is kept next to it as .porthole-backup. This also happens by itself each time the game starts through Steam.",
+                ActionRow(id: "cloud-down", symbol: "icloud.and.arrow.down", title: preview.map { $0.toDownload.isEmpty ? "从 Steam 下载存档" : "从 Steam 下载 \($0.toDownload.count) 个文件" } ?? "从 Steam 下载存档",
+                          subtitle: "把云端最新存档同步到本机",
+                          info: "从 Steam 云端拉取存档。本机较新文件不会被覆盖，旧文件替换前会自动备份为 .porthole-backup。",
                           chevron: false) { actions.download(appID: appID) }
                     .disabled(!idle || preview?.toDownload.isEmpty == true)
-                ActionRow(id: "cloud-check", symbol: "arrow.clockwise", title: "Check again", subtitle: "Compare this device with Steam", chevron: false) { actions.refresh(appID: appID) }
+                ActionRow(id: "cloud-check", symbol: "arrow.clockwise", title: "重新比对", subtitle: "刷新本机与云端状态", chevron: false) { actions.refresh(appID: appID) }
                     .disabled(!idle)
             }
             if actions.busy {
@@ -184,9 +184,9 @@ struct SteamCloudContent: View {
             }
             if let failure = actions.failure { Text(failure).font(.footnote).foregroundStyle(Theme.warn).padding(.horizontal, 6) }
             ForEach(actions.lines, id: \.self) { Text($0).font(.footnote).foregroundStyle(Theme.textDim).padding(.horizontal, 6) }
-            if held { Text("A game is running and holds your Steam sign-in. Close the game, then come back here.").font(.footnote).foregroundStyle(Theme.warn).padding(.horizontal, 6) }
-            if !store.signedIn { Text("Sign in to Steam first (Stores).").font(.footnote).foregroundStyle(Theme.warn).padding(.horizontal, 6) }
-            Text("Make sure the game has been closed first, so its last save is on disk.")
+            if held { Text("当前有游戏正在运行并占用 Steam 登录会话，请先关闭游戏再操作。").font(.footnote).foregroundStyle(Theme.warn).padding(.horizontal, 6) }
+            if !store.signedIn { Text("请先在「Steam 库」登录你的 Steam 账号。").font(.footnote).foregroundStyle(Theme.warn).padding(.horizontal, 6) }
+            Text("同步前请先正常退出游戏，确保最新存档已写入本地。")
                 .font(.footnote).foregroundStyle(Theme.textDim).padding(.horizontal, 6)
         }
         .task { if store.signedIn { actions.refresh(appID: appID, maxAge: 5) } }

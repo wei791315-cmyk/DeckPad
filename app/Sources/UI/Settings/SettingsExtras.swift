@@ -342,13 +342,13 @@ struct LogPage: View {
     }
 
     var body: some View {
-        PageScaffold(title: "Log", symbol: "doc.text.fill") {
-            SettingsGroup(title: "Log", note: "What Porthole and the engine wrote during the last run. Report a problem sends it for you.") {
-                ValueRow(id: "lg-count", symbol: "list.bullet", title: "Entries", value: "\(store.entries.count)")
-                ActionRow(id: "lg-read", symbol: "doc.text.magnifyingglass", title: "Read the log", subtitle: "Newest first. Share it from the Files app: Porthole > madeira-log.txt") { reading = true }
+        PageScaffold(title: "运行日志", symbol: "doc.text.fill") {
+            SettingsGroup(title: "日志记录", note: "记录最近一次启动和运行时的详细引擎输出，可用于排查蓝屏/黑屏原因。") {
+                ValueRow(id: "lg-count", symbol: "list.bullet", title: "日志条目数", value: "\(store.entries.count)")
+                ActionRow(id: "lg-read", symbol: "doc.text.magnifyingglass", title: "查看运行日志", subtitle: "最新记录置顶；也可在「文件」App → DeckPad → madeira-log.txt 中分享") { reading = true }
             }
         }
-        .sheet(isPresented: $reading) { TextReaderSheet(title: "Log", text: text, monospaced: true, scope: scope) { reading = false } }
+        .sheet(isPresented: $reading) { TextReaderSheet(title: "运行日志", text: text, monospaced: true, scope: scope) { reading = false } }
     }
 }
 

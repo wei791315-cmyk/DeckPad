@@ -45,10 +45,11 @@ struct LaunchSettings {
         static let swapMB = "f4.swapMB", swapCoverage = "f4.swapCoverage", vramMB = "f4.vramMB"
     }
 
-    /// A device whose app limit is about 4 GB: the 6 GB iPhones and iPads (A15 and A16 class report 5.6 to 5.9 GB; an 8 GB one reports 7.3 GB or more). A 64-bit game with a big working set runs
-    /// past that limit within a minute and iOS ends the app (Supermarket Simulator, CORDURA Playtest and Legends of Idleon, 2026-11-05, all with Swap off), so Swap starts on there.
+    /// A device whose app limit is about 4 GB: either 6 GB devices OR any free Apple ID sideload that lacks
+    /// `com.apple.developer.kernel.increased-memory-limit` (which caps Jetsam RAM around ~4-5 GB even on 16 GB M5 iPad Pro).
     /// Only a default: a value the person ever set, "Off" included, wins, and so does a game's own override.
-    static var lowMemoryDevice: Bool { ProcessInfo.processInfo.physicalMemory < UInt64(6656) << 20 }
+    static var restrictedMemoryProfile: Bool { !EntitlementStatus.check().increasedMemory }
+    static var lowMemoryDevice: Bool { ProcessInfo.processInfo.physicalMemory < UInt64(6656) << 20 || restrictedMemoryProfile }
     static let lowMemorySwapMB = 4096, lowMemorySwapCoverage = "wide"
 
     static var globalSwapMB: Int {

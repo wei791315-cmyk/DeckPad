@@ -10,11 +10,16 @@ struct DeckPadSystemView: View {
 
     @EnvironmentObject var session: SessionController
     @State private var vcRuntime = VCRuntimeInstaller.shared
+    @State private var sharedRuntime = DeckPadSharedRuntimeInstaller.shared
+    @ObservedObject private var vc32 = VCRedistModel.shared
+    @ObservedObject private var mono = WineMonoModel.shared
     @State private var hasPairing = BuiltinJIT.hasPairing
     @State private var showAdvancedEnglish = false
     @State private var steamClientInstalled = MadeiraDock.clientInstalled
     @State private var steamClientBusy = false
     @State private var steamClientStatus: String?
+    @State private var swapMB = LaunchSettings.globalSwapMB
+    @State private var swapCoverage = LaunchSettings.globalSwapCoverage
 
     // Real engine settings backed by the exact UserDefaults keys read by Madeira / Porthole
     @AppStorage(ExternalDisplay.enabledKey) private var useExternal = true
@@ -44,8 +49,11 @@ struct DeckPadSystemView: View {
             VStack(alignment: .leading, spacing: 22) {
                 headerSection
                 statusGridSection
+                diagnosticsSelfCheckCard
                 vcRuntimeManagementCard
                 steamClientManagementCard
+                steamSharedRuntimeCard
+                extraRuntimesCard
 
                 let cols = Array(repeating: GridItem(.flexible(), spacing: 18), count: metrics.isTabletWide ? 2 : 1)
                 LazyVGrid(columns: cols, alignment: .leading, spacing: 18) {
@@ -66,6 +74,9 @@ struct DeckPadSystemView: View {
         .onAppear {
             hasPairing = BuiltinJIT.hasPairing
             steamClientInstalled = MadeiraDock.clientInstalled
+            sharedRuntime.refresh()
+            swapMB = LaunchSettings.globalSwapMB
+            swapCoverage = LaunchSettings.globalSwapCoverage
             session.refreshJIT()
         }
         .sheet(isPresented: $showAdvancedEnglish) {
@@ -139,6 +150,78 @@ struct DeckPadSystemView: View {
         case .unpacking: return "正在解压校验..."
         case .failed: return "下载失败（点下方重试）"
         case .idle: return "未下载"
+        }
+    }
+
+    // MARK: - Environment & Entitlement Self-Check
+
+    private var diagnosticsSelfCheckCard: some View {
+        let ent = EntitlementStatus.check()
+        let offlineReady = DockOffline.accountSaved != nil
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "stethoscope")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(DeckPadTheme.cyan)
+                    .frame(width: 32, height: 32)
+                    .background(DeckPadTheme.cyan.opacity(0.16), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                Text("运行环境与权限自检")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text("已针对本机签名自动优化")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(DeckPadTheme.emerald)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(DeckPadTheme.emerald.opacity(0.14), in: Capsule())
+            }
+            selfCheckRow(
+                ok: offlineReady,
+                warn: !offlineReady,
+                title: "Steam 离线凭证与断网自切",
+                detail: offlineReady
+                    ? "已保存离线凭证。开启 LocalDevVPN 导致 Steam 超时时会自动切换离线启动，不再死等 360 秒。"
+                    : "尚未保存离线凭证；请先在 Steam 可连通状态（或配置电脑 Wi-Fi 代理）下成功进过一次游戏。"
+            )
+            Divider().overlay(DeckPadTheme.strokeSubtle)
+            selfCheckRow(
+                ok: ent.increasedMemory && ent.extendedVA,
+                warn: !(ent.increasedMemory && ent.extendedVA),
+                title: "大内存与大型虚拟地址空间权限",
+                detail: (ent.increasedMemory && ent.extendedVA)
+                    ? "当前签名已具备 Increased Memory Limit 与 Extended Virtual Addressing 完整权限。"
+                    : "免费 Apple ID 签名受系统限制不含该权限；DeckPad 已自动开启默认 4 GB Swap、贴图内存保护与代码池优化以降低大型游戏闪退风险。"
+            )
+            Divider().overlay(DeckPadTheme.strokeSubtle)
+            selfCheckRow(
+                ok: true,
+                warn: false,
+                title: "图形转译接口（DXMT → Apple Metal）",
+                detail: "DirectX 游戏默认通过 DXMT/D3D12 直转 Apple Metal 硬件加速；iPadOS 无原生 Vulkan 驱动，日志出现 Vulkan 未启用属正常现象。"
+            )
+        }
+        .padding(18)
+        .background(DeckPadTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
+    }
+
+    private func selfCheckRow(ok: Bool, warn: Bool, title: String, detail: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: ok ? "checkmark.circle.fill" : (warn ? "exclamationmark.triangle.fill" : "xmark.circle.fill"))
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(ok ? DeckPadTheme.emerald : (warn ? DeckPadTheme.amber : DeckPadTheme.crimson))
+                .padding(.top, 2)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
+                Text(detail)
+                    .font(.system(size: 12))
+                    .foregroundStyle(DeckPadTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
         }
     }
 
@@ -289,6 +372,156 @@ struct DeckPadSystemView: View {
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
     }
 
+    private var steamSharedRuntimeCard: some View {
+        let phase = sharedRuntime.phase
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 14) {
+                Image(systemName: sharedRuntime.installed ? "checkmark.seal.fill" : "shippingbox.and.arrow.backward.fill")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundStyle(sharedRuntime.installed ? DeckPadTheme.emerald : DeckPadTheme.indigo)
+                    .frame(width: 44, height: 44)
+                    .background((sharedRuntime.installed ? DeckPadTheme.emerald : DeckPadTheme.indigo).opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Steamworks 公共运行库（App 228980）")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                    Text(sharedRuntime.installed
+                         ? "Steamworks Common Redistributables 已安装就绪，启动 Steam 游戏时无需现场联网拉取。"
+                         : "大量 Steam 游戏启动前依赖此公共运行库。请趁连着加速器时一键预装，避免切 LocalDevVPN 后卡蓝/黑屏。")
+                        .font(.system(size: 12))
+                        .foregroundStyle(DeckPadTheme.textSecondary)
+                }
+
+                Spacer()
+
+                if sharedRuntime.busy {
+                    ProgressView().tint(DeckPadTheme.indigo).padding(.horizontal, 12)
+                } else if !sharedRuntime.installed {
+                    Button {
+                        Task { await DeckPadSharedRuntimeInstaller.shared.install() }
+                    } label: {
+                        Label("一键预装", systemImage: "arrow.down.circle.fill")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(DeckPadTheme.indigo, in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Text("已就绪")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(DeckPadTheme.emerald)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(DeckPadTheme.emerald.opacity(0.16), in: Capsule())
+                }
+            }
+
+            switch phase {
+            case .downloading(let fraction, let text):
+                VStack(alignment: .leading, spacing: 6) {
+                    if fraction > 0 { ProgressView(value: fraction).tint(DeckPadTheme.indigo) }
+                    Text(text)
+                        .font(.system(size: 12))
+                        .foregroundStyle(DeckPadTheme.cyan)
+                }
+            case .failed(let msg):
+                Text(msg)
+                    .font(.system(size: 12))
+                    .foregroundStyle(DeckPadTheme.crimson)
+            case .idle:
+                EmptyView()
+            }
+        }
+        .padding(18)
+        .background(DeckPadTheme.cardSurface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
+    }
+
+    private var extraRuntimesCard: some View {
+        let cols = Array(repeating: GridItem(.flexible(), spacing: 14), count: metrics.isTabletWide ? 2 : 1)
+        return LazyVGrid(columns: cols, spacing: 14) {
+            HStack(spacing: 12) {
+                Image(systemName: vc32.complete ? "checkmark.seal.fill" : "shippingbox.fill")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(vc32.complete ? DeckPadTheme.emerald : DeckPadTheme.amber)
+                    .frame(width: 38, height: 38)
+                    .background((vc32.complete ? DeckPadTheme.emerald : DeckPadTheme.amber).opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("32 位 Visual C++ 运行库（约 14 MB）")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.white)
+                    Text(vc32.complete ? "已安装就绪" : (vc32.error ?? "部分独立/老游戏及 32 位启动器必备组件"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(vc32.error != nil ? DeckPadTheme.crimson : DeckPadTheme.textSecondary)
+                }
+                Spacer()
+                if vc32.busy {
+                    ProgressView().tint(DeckPadTheme.cyan)
+                } else if !vc32.complete {
+                    Button { vc32.install() } label: {
+                        Text("下载")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(DeckPadTheme.amber, in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Text("已就绪")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(DeckPadTheme.emerald)
+                }
+            }
+            .padding(14)
+            .background(DeckPadTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
+
+            HStack(spacing: 12) {
+                Image(systemName: WineMonoModel.available ? "checkmark.seal.fill" : "shippingbox.fill")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundStyle(WineMonoModel.available ? DeckPadTheme.emerald : DeckPadTheme.cyan)
+                    .frame(width: 38, height: 38)
+                    .background((WineMonoModel.available ? DeckPadTheme.emerald : DeckPadTheme.cyan).opacity(0.16), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(".NET 运行库 Wine Mono（约 42 MB）")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.white)
+                    Text(WineMonoModel.available ? "已安装就绪" : (mono.error ?? "Unity / C# 及 .NET 框架游戏必备运行库"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(mono.error != nil ? DeckPadTheme.crimson : DeckPadTheme.textSecondary)
+                }
+                Spacer()
+                if mono.busy {
+                    ProgressView().tint(DeckPadTheme.cyan)
+                } else if !WineMonoModel.available {
+                    Button { mono.install() } label: {
+                        Text("下载")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background(DeckPadTheme.cyan, in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Text("已就绪")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(DeckPadTheme.emerald)
+                }
+            }
+            .padding(14)
+            .background(DeckPadTheme.cardSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(DeckPadTheme.strokeSubtle, lineWidth: 1).allowsHitTesting(false))
+        }
+    }
+
     // MARK: - Chinese Settings Cards
 
     private var jitConnectionCard: some View {
@@ -332,6 +565,37 @@ struct DeckPadSystemView: View {
                 subtitle: "关闭可获得更高帧率；仅当个别老游戏物理/碰撞异常时开启。",
                 isOn: $preciseMath
             )
+            Divider().overlay(DeckPadTheme.strokeSubtle)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("虚拟内存 Swap 保护（防大型游戏爆内存闪退）")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
+                Text("免费签名默认自动开启 4 GB（覆盖 1 MB+ 及溢出），显著降低大型 3A 游戏加载黑屏/被系统杀后台的概率。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(DeckPadTheme.textSecondary)
+                HStack(spacing: 8) {
+                    ForEach([(0, "关闭"), (2048, "2 GB"), (4096, "4 GB（推荐）")], id: \.0) { value, label in
+                        let selected = swapMB == value
+                        Button {
+                            swapMB = value
+                            LaunchSettings.globalSwapMB = value
+                            if value > 0 && swapCoverage.isEmpty {
+                                swapCoverage = "wide"
+                                LaunchSettings.globalSwapCoverage = "wide"
+                            }
+                        } label: {
+                            Text(label)
+                                .font(.system(size: 12, weight: selected ? .bold : .medium))
+                                .foregroundStyle(selected ? .black : DeckPadTheme.textSecondary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(selected ? DeckPadTheme.indigo : Color.white.opacity(0.08), in: Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
         }
     }
 

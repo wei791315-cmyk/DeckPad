@@ -14,7 +14,7 @@ struct LaunchHost: View {
             if session.launchPeeking {
                 // The person wants to see Steam's own window: only a small pill stays, to come back.
                 Button { session.launchPeeking = false } label: {
-                    Label("Back to launch screen", systemImage: "rectangle.on.rectangle")
+                    Label("返回启动界面", systemImage: "rectangle.on.rectangle")
                         .font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(Theme.onAccent)
                         .padding(.horizontal, 16).padding(.vertical, 10).background(Theme.accentGradient, in: Capsule())
                         .shadow(color: Theme.accent.opacity(0.5), radius: 10)

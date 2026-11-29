@@ -131,7 +131,7 @@ struct LaunchView: View {
             if let began = data.began {
                 TimelineView(.periodic(from: began, by: 1)) { context in
                     if context.date.timeIntervalSince(began) > 45 {
-                        Label("Still working. The first start of a game can take a few minutes while it builds its caches.", systemImage: "hourglass")
+                        Label("仍在加载中。首次启动游戏需要编译着色器缓存，通常耗时 1～3 分钟。", systemImage: "hourglass")
                             .font(.footnote.weight(.medium)).foregroundStyle(Theme.accent.opacity(0.9)).multilineTextAlignment(textAlign).fixedSize(horizontal: false, vertical: true).transition(.opacity)
                     }
                 }
@@ -139,21 +139,21 @@ struct LaunchView: View {
         }
     }
 
-    /// The segmented bar, "Step 3 of 5" with the running time, and the list of all the steps behind a tap.
+    /// The segmented bar, "第 X / Y 步" with the running time, and the list of all the steps behind a tap.
     private func progress(centered: Bool) -> some View {
         let done = data.steps.filter { $0.state == .done }.count
         let current = min(data.steps.count, done + (data.steps.contains { $0.state == .active } ? 1 : 0))
         return VStack(spacing: 10) {
             SegmentBar(steps: data.steps)
             HStack {
-                Text("Step \(max(1, current)) of \(data.steps.count)").font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.7)).contentTransition(.numericText())
+                Text("第 \(max(1, current)) / \(data.steps.count) 步").font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.7)).contentTransition(.numericText())
                 Spacer()
                 if let began = data.began { ElapsedLabel(since: began) }
             }
             .animation(.easeInOut(duration: 0.25), value: current)
             Button { withAnimation(.easeInOut(duration: 0.25)) { showSteps.toggle() } } label: {
                 HStack(spacing: 6) {
-                    Text(showSteps ? "Hide the steps" : "Show all steps").font(.system(size: 13, weight: .semibold, design: .rounded))
+                    Text(showSteps ? "收起全部步骤" : "查看全部步骤").font(.system(size: 13, weight: .semibold, design: .rounded))
                     Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).rotationEffect(.degrees(showSteps ? 180 : 0))
                 }
                 .foregroundStyle(.white.opacity(0.6)).padding(.vertical, 4).contentShape(Rectangle())
@@ -196,7 +196,7 @@ struct LaunchView: View {
     /// Why the launch failed, in a card of its own: selectable, and it stays until it is closed.
     private func failureCard(_ failure: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Couldn't start", systemImage: "exclamationmark.triangle.fill").font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(Theme.bad)
+            Label("无法启动", systemImage: "exclamationmark.triangle.fill").font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(Theme.bad)
             Text(failure).font(.system(size: 17, design: .rounded)).foregroundStyle(.white).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
@@ -213,15 +213,15 @@ struct LaunchView: View {
     }
 
     @ViewBuilder private var buttonItems: some View {
-            PillButton(id: "launch-cancel", title: failed ? "Close" : (data.cleanCancel ? "Cancel" : "Stop game"), symbol: failed ? "xmark" : "stop.fill",
+            PillButton(id: "launch-cancel", title: failed ? "关闭" : (data.cleanCancel ? "取消" : "停止游戏"), symbol: failed ? "xmark" : "stop.fill",
                        style: failed ? .glass : .danger, action: cancel)
             if let failure = data.failure {
-                PillButton(id: "launch-copy", title: copied ? "Copied" : "Copy the message", symbol: copied ? "checkmark" : "doc.on.doc") {
+                PillButton(id: "launch-copy", title: copied ? "已复制" : "复制报错信息", symbol: copied ? "checkmark" : "doc.on.doc") {
                     UIPasteboard.general.string = "\(data.name): \(failure)"
                     copied = true
                 }
             } else if let showSteam {
-                PillButton(id: "launch-steam", title: "Show Steam window", symbol: "rectangle.on.rectangle", action: showSteam)
+                PillButton(id: "launch-steam", title: "查看 Steam 窗口", symbol: "rectangle.on.rectangle", action: showSteam)
             }
     }
 

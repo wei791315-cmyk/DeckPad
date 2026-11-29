@@ -20,16 +20,16 @@ struct BadgeData: Equatable {
 /// How well a game works with a controller, as Steam lists it.
 enum ControllerLevel: String, Equatable {
     case full, partial
-    var title: String { self == .full ? "Full controller support" : "Partial controller support" }
+    var title: String { self == .full ? "完整手柄支持" : "部分手柄支持" }
     /// What fits on a small tile.
-    var short: String { self == .full ? "FULL" : "PARTIAL" }
+    var short: String { self == .full ? "完整手柄" : "部分手柄" }
     /// What the badge means, in plain words (shown when it is tapped on a game's page).
     var explanation: String {
         switch self {
         case .full:
-            return "Steam lists this game as designed to be played with a controller from start to finish: the menus, the launcher and the game itself.\n\nPlug in or connect a controller and it should work without the touch screen or a keyboard."
+            return "Steam 标注该游戏全程支持手柄操作，包含菜单、启动器与正篇玩法。\n\n连接蓝牙或有线手柄即可直接畅玩，无需触屏或键鼠。"
         case .partial:
-            return "Steam lists this game as playable with a controller, but not completely. Some parts still expect a keyboard and mouse, usually menus, a launcher, text entry or certain actions, so the game may ask you to switch.\n\nOn Porthole you can still reach those parts: open the game's page, then Controls and key binds, to put keys on controller buttons or show the on-screen controls for the parts the controller cannot do."
+            return "Steam 标注该游戏大部分场景支持手柄，但菜单、启动器或文字输入等少数环节可能需要键鼠。\n\n在 DeckPad 里可进入「控制与按键映射」为手柄绑定快捷键或切换屏幕触控。"
         }
     }
 }

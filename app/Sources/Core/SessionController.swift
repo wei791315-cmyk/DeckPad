@@ -587,62 +587,92 @@ final class SessionController: ObservableObject {
     /// On unless the person turned it off (Settings), because Steam keeps these files for them anyway.
     static var cloudDownloadEnabled: Bool { UserDefaults.standard.object(forKey: cloudDownloadKey) as? Bool ?? true }
 
-    /// Gives up after three minutes; whatever finished is kept (each file is written only when complete and checked).
+    /// Gives up quickly when Steam is unreachable so LocalDevVPN sessions fall back to offline mode cleanly instead of stalling.
     private func downloadCloudFiles(for dockGame: DockGame, installFolder: URL? = nil) async {
-        dockStatus = "Checking your Steam Cloud files…"
+        dockStatus = "正在同步 Steam 云存档…"
         defer { dockStatus = nil }
         let appID = dockGame.id
-        let report: SteamCloudReport? = await withTaskGroup(of: SteamCloudReport?.self) { group in
+        enum CloudOutcome { case done(SteamCloudReport?), timedOut }
+        let outcome: CloudOutcome = await withTaskGroup(of: CloudOutcome.self) { group in
             group.addTask { @MainActor [weak self] in
                 do {
-                    return try await SteamService.shared.cloudDownload(appID: appID, driveC: AppModel.driveC, installFolder: installFolder) { done, total, name in
-                        Task { @MainActor in self?.dockStatus = "Steam Cloud: \(name) (\(done) of \(total))" }
+                    let report = try await SteamService.shared.cloudDownload(appID: appID, driveC: AppModel.driveC, installFolder: installFolder) { done, total, name in
+                        Task { @MainActor in self?.dockStatus = "正在同步云存档：\(name)（\(done)/\(total)）" }
                     }
+                    return .done(report)
                 } catch {
                     let why = (error as? SteamContentError)?.message ?? ErrorText.plain(error)
                     LogStore.shared.log("[cloud] skipped: \(why)")
-                    if why.contains("could be reached") || why.contains("TLS") || why.contains("No internet") { self?.steamUnreachable = true }
-                    return nil
+                    let lower = why.lowercased()
+                    if lower.contains("could be reached") || lower.contains("tls") || lower.contains("no internet")
+                        || lower.contains("timed out") || lower.contains("timeout") || lower.contains("connection")
+                        || lower.contains("offline") || lower.contains("eof") || lower.contains("reset") {
+                        self?.steamUnreachable = true
+                    }
+                    return .done(nil)
                 }
             }
-            group.addTask { try? await Task.sleep(for: .seconds(180)); return nil }
-            let first = await group.next() ?? nil
+            group.addTask { try? await Task.sleep(for: .seconds(30)); return .timedOut }
+            let first = await group.next() ?? .timedOut
             group.cancelAll()
             return first
         }
-        if let report { LogStore.shared.log("[cloud] \(report.summary)") } else { LogStore.shared.log("[cloud] nothing downloaded (see the lines above)") }
+        switch outcome {
+        case .done(let report?): LogStore.shared.log("[cloud] \(report.summary)")
+        case .done(nil): LogStore.shared.log("[cloud] nothing downloaded (see the lines above)")
+        case .timedOut:
+            steamUnreachable = true
+            LogStore.shared.log("[cloud] timed out after 30 s; marking Steam unreachable for fast offline fallback")
+        }
     }
 
     /// Remembered when Valve's client reports that it is waiting for content the game needs (launch error 17), so the next start installs the shared apps first even if the
     /// game's depots did not name them.
     static let needsSharedAppsKey = "f4.needsSharedApps"
 
-    /// Installs the shared Steam apps this game needs (see SteamSharedApps) with Porthole's own downloader, while its Steam connection is still open. Valve's client
+    /// Installs the shared Steam apps this game needs (see SteamSharedApps) with DeckPad's own downloader, while its Steam connection is still open. Valve's client
     /// never starts that download itself. A failure never stops the game from starting; it only means Steam will refuse it as before.
     private func installSharedApps(for dockGame: DockGame, steamApps: URL) async {
+        if steamUnreachable {
+            if !SteamSharedApps.isInstalled(appID: SteamSharedApps.commonRedistributables, steamApps: steamApps) {
+                LogStore.shared.log("[shared-apps] Steam is unreachable; skipping pre-launch 228980 download (pre-install it in DeckPad while accelerator is on)")
+            }
+            return
+        }
         var wanted = Set<Int>()
-        if let info = await withTaskGroup(of: SteamAppInfo?.self, body: { group -> SteamAppInfo? in
+        let info = await withTaskGroup(of: SteamAppInfo?.self, body: { group -> SteamAppInfo? in
             group.addTask { try? await SteamService.shared.appInfo(dockGame.id) }
-            group.addTask { try? await Task.sleep(for: .seconds(20)); return nil }
+            group.addTask { try? await Task.sleep(for: .seconds(12)); return nil }
             let first = await group.next() ?? nil
             group.cancelAll()
             return first
-        }) { wanted.formUnion(SteamSharedApps.needed(by: info.depots, gameID: dockGame.id)) }
+        })
+        if let info {
+            wanted.formUnion(SteamSharedApps.needed(by: info.depots, gameID: dockGame.id))
+        } else {
+            steamUnreachable = true
+            LogStore.shared.log("[shared-apps] appInfo timed out after 12 s; marking Steam unreachable")
+        }
         if UserDefaults.standard.bool(forKey: Self.needsSharedAppsKey) { wanted.insert(SteamSharedApps.commonRedistributables) }
         for id in wanted.sorted() {
             guard let name = SteamSharedApps.known[id], !SteamSharedApps.isInstalled(appID: id, steamApps: steamApps) else { continue }
+            guard !steamUnreachable else {
+                LogStore.shared.log("[shared-apps] skipping \(name) download while Steam is unreachable")
+                continue
+            }
             LogStore.shared.log("[shared-apps] \(dockGame.id) needs \(name) (app \(id)); installing it")
-            dockStatus = "Installing Steam's shared files (\(name))…"
+            dockStatus = "正在安装 Steamworks 公共运行库…"
             defer { dockStatus = nil }
             do {
                 try FileManager.default.createDirectory(at: steamApps.appendingPathComponent("common", isDirectory: true), withIntermediateDirectories: true)
                 _ = try await SteamService.shared.install(appID: id, name: name, steamApps: steamApps) { [weak self] progress in
                     let percent = Int(progress.fraction * 100)
-                    self?.dockStatus = progress.totalBytes == 0 ? "Installing Steam's shared files (\(name))…" : "Installing Steam's shared files (\(name)): \(percent)%"
+                    self?.dockStatus = progress.totalBytes == 0 ? "正在安装 Steamworks 公共运行库…" : "正在安装 Steamworks 公共运行库：\(percent)%"
                 }
                 LogStore.shared.log("[shared-apps] \(name) is installed")
                 UserDefaults.standard.set(false, forKey: Self.needsSharedAppsKey)
             } catch {
+                steamUnreachable = true
                 LogStore.shared.log("[shared-apps] could not install \(name): \((error as? SteamContentError)?.message ?? error.localizedDescription)", level: .error)
             }
         }
@@ -720,17 +750,20 @@ final class SessionController: ObservableObject {
             }
             prepareSideBySide(folder: gameFolder ?? SteamInstallPaths.common(drive: AppModel.driveC).appendingPathComponent(dockGame.installDir, isDirectory: true))
             steamUnreachable = false
-            if Self.cloudDownloadEnabled {
+            let preferOfflineNow = ((game.settings?.steamSignIn == 2) || (game.settings?.steamSignIn == nil && DockOffline.alwaysOfflineWanted)) && DockOffline.accountSaved != nil
+            if Self.cloudDownloadEnabled && !preferOfflineNow {
                 await downloadCloudFiles(for: dockGame, installFolder: gameFolder)
             }
             if launchCancelled { ExternalLibrary.shared.releaseSession(force: true); return }
-            await installSharedApps(for: dockGame, steamApps: steamApps)
+            if !preferOfflineNow {
+                await installSharedApps(for: dockGame, steamApps: steamApps)
+            }
             if launchCancelled { ExternalLibrary.shared.releaseSession(force: true); return }
             // One sign-in at a time: this app's own Steam connection closes before Valve's client signs in.
             await SteamStore.shared.prepareForDock()
             if launchCancelled { MadeiraDock.cleanup(); SteamStore.shared.dockEnded(); ExternalLibrary.shared.releaseSession(force: true); return }
             do {
-                guard let credentials = SteamSignIn.credentialsForDock() else { throw DockError.message("Sign in to Steam again.") }
+                guard let credentials = SteamSignIn.credentialsForDock() else { throw DockError.message("请先重新登录 Steam 账号。") }
                 try MadeiraDock.writeHandoff(account: credentials.accountName, token: credentials.refreshToken, appID: dockGame.id)
             } catch {
                 MadeiraDock.cleanup(); SteamStore.shared.dockEnded(); ExternalLibrary.shared.releaseSession(force: true)
@@ -742,6 +775,7 @@ final class SessionController: ObservableObject {
             // Valve's client is asked for one of the game's numbered launch options. Madeira's host reads it from MADEIRA_STEAM_HOST_LAUNCH_OPTION, which configure() always sets
             // (0 unless it is given one: Factorio's options are 1, 2, 3 and 5, so 0 made Steam refuse and the host retry forever). Our own variable below is only the fallback.
             DockOffline.pendingOverride = game.settings?.steamSignIn
+            DockOffline.steamUnreachable = steamUnreachable
             MadeiraDock.configure(dockGame, launchOption: UInt32(clamping: launchOption))
             if launchOption != 0 { setenv("MADEIRA_DOCK_LAUNCH_OPTION", String(launchOption), 1) } else { unsetenv("MADEIRA_DOCK_LAUNCH_OPTION") }
             // A game whose listed program cannot run here (Rust: Easy Anti-Cheat's launcher) gets its own program started next to Valve's client instead of
@@ -816,7 +850,7 @@ final class SessionController: ObservableObject {
     private func beginDockPolling() {
         dockPoll?.invalidate()
         dockPollStarted = Date(); warnedSlowSteam = false
-        dockStatus = "Waiting for Steam\u{2026}"
+        dockStatus = "正在等待 Steam 响应…"
         dockPoll = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.dockGame != nil else { return }
@@ -830,37 +864,33 @@ final class SessionController: ObservableObject {
                 } else if report.result == 0 {
                     self.endDockPolling(); self.dockStatus = nil
                 } else if report.fields["launch-update-wait"] != nil {
-                    // Valve's client says the game needs content it will not fetch on its own (its shared files). Porthole installs them at the next start.
                     UserDefaults.standard.set(true, forKey: Self.needsSharedAppsKey)
                     self.launchHold = true
-                    // Valve's client will not start the game until its content is current, and it cannot download here. Say what to do: an update (a newer build is on Steam), or a repair.
                     if let id = self.dockGame?.id, let owned = SteamStore.shared.owned.first(where: { $0.id == id }), SteamStore.shared.updateAvailable(owned) {
-                        self.dockStatus = "Steam says \(owned.name) needs an update. Close the game, open it under Stores > Steam and tap Update, then start it again."
+                        self.dockStatus = "Steam 提示《\(owned.name)》有新版本更新。请关闭后前往顶部「Steam 库」更新再启动。"
                     } else {
-                        self.dockStatus = "Steam is waiting for content this game needs, which it cannot download here. Close the game and start it again: Porthole will install shared files first. If it stays like this, open the game under Stores > Steam > Details and files and use Verify files (it fixes files Steam marked as damaged)."
+                        self.dockStatus = "Steam 正在等待该游戏必需的公共运行库（App 228980）。请关闭游戏后，先开启加速器在「系统与引擎」一键下载「Steamworks 公共运行库」，完成后再切回 LocalDevVPN 启动。"
                     }
                 } else if report.fields["launch-client-error"] == "0" {
-                    // Valve's client accepted the licence and started the game; what is left is the game loading (a first start can take minutes).
-                    self.dockStatus = "Steam started the game. Loading\u{2026} the screen stays black until the game opens its window (first start can take a few minutes)."
+                    self.dockStatus = "Steam 已拉起游戏，正在加载中… 首次编译 Metal 着色器可能需要 1～3 分钟，期间黑屏属正常现象。"
                     self.launchStep = .load
                 } else if report.fields["session-requested-app-entitled"] == "1" {
-                    self.dockStatus = "Licence confirmed by Steam. Starting the game\u{2026}"
+                    self.dockStatus = "Steam 授权验证通过，正在启动游戏…"
                     self.launchStep = .signIn
                 } else if report.fields["session-authenticated-online"] == "1" {
-                    self.dockStatus = "Steam is checking your licence\u{2026}"
+                    self.dockStatus = "Steam 正在核验游戏授权…"
                     self.launchStep = .signIn
                 } else if report.fields["load-client-begin"] != nil {
-                    self.dockStatus = "Starting Steam\u{2026}"
+                    self.dockStatus = "正在启动 Steam 客户端…"
                     self.launchStep = .steam
                 }
-                // Steam's client has not signed in after a while: usually the network is blocking Steam. Say so, instead of waiting in silence.
                 let waited = Date().timeIntervalSince(self.dockPollStarted)
                 if waited > (self.steamUnreachable ? 12 : 40), report.fields["session-authenticated-online"] != "1", report.fields["launch-client-error"] == nil, report.failure == nil {
                     if !self.warnedSlowSteam {
                         self.warnedSlowSteam = true
-                        LogStore.shared.log("[dock] Steam has not signed in after \(Int(waited)) s" + (self.steamUnreachable ? " (Porthole's own connection to Steam failed too)" : ""), level: .error)
+                        LogStore.shared.log("[dock] Steam has not signed in after \(Int(waited)) s" + (self.steamUnreachable ? " (DeckPad's own connection to Steam failed too)" : ""), level: .error)
                     }
-                    self.dockStatus = "Steam hasn't signed in yet. Check your internet connection, then start the game again. Porthole keeps trying meanwhile."
+                    self.dockStatus = "Steam 长时间未连上服务器（可能是 LocalDevVPN 替换了加速器）。若游戏支持离线，请在「系统与引擎」打开「始终离线启动游戏」，或配置局域网 Wi-Fi 代理后重试。"
                 }
             }
         }
@@ -1104,6 +1134,14 @@ final class SessionController: ObservableObject {
             }
         }
         EngineLaunch.apply(for: game)   // this game's engine settings (AVX, frame generation, its own config lines ...)
+        // Free Apple ID sideload protection: without Increased Memory Limit / Extended Virtual Addressing,
+        // automatically enable texture saver and x64 image no-copy guards unless explicitly overridden.
+        let ent = EntitlementStatus.check()
+        if !ent.increasedMemory || !ent.extendedVA {
+            if getenv("MADEIRA_MIP_CLAMP_AUTO") == nil { setenv("MADEIRA_MIP_CLAMP_AUTO", "1", 1) }
+            if getenv("MADEIRA_X64_IMAGE_NOCOPY") == nil { setenv("MADEIRA_X64_IMAGE_NOCOPY", "1", 1) }
+            LogStore.shared.log("[memory-guard] restricted signing profile (increasedMemory=\(ent.increasedMemory ? 1 : 0), extendedVA=\(ent.extendedVA ? 1 : 0)); auto-enabled MADEIRA_MIP_CLAMP_AUTO=1 and MADEIRA_X64_IMAGE_NOCOPY=1")
+        }
         ProMotionHold.shared.frameGeneration = game.engine?.frameGeneration == true || game.engine?.losslessScaling == true
         ProMotionHold.shared.begin()
         SchedHints.begin()
@@ -1366,8 +1404,8 @@ extension SessionController {
         guard launchOverlayActive, let g = game else { return nil }
         let steam = launchViaSteam
         let plan: [(LaunchStep, String)] = steam
-            ? [(.jit, "Turn on JIT"), (.prepare, "Get Steam ready"), (.steam, "Start Steam"), (.signIn, "Sign in to Steam"), (.load, "Load the game")]
-            : [(.jit, "Turn on JIT"), (.load, "Start the game")]
+            ? [(.jit, "激活 JIT"), (.prepare, "准备 Steam 环境"), (.steam, "启动 Steam"), (.signIn, "验证账号授权"), (.load, "加载游戏画面")]
+            : [(.jit, "激活 JIT"), (.load, "启动游戏")]
         let current = state == .enablingJIT ? LaunchStep.jit : launchStep
         let steps = plan.map { item in
             LaunchStepData(id: "\(item.0.rawValue)", title: item.1, state: item.0.rawValue < current.rawValue ? .done : (item.0 == current ? .active : .pending))
@@ -1375,22 +1413,22 @@ extension SessionController {
         let headline: String, detail: String
         switch current {
         case .jit:
-            headline = jitWaitMessage != nil ? "Waiting for JIT" : "Turning on JIT"
-            detail = jitWaitMessage ?? "JIT lets games run at full speed. Porthole switches it on through a private link on this device; the first time can take a little while."
+            headline = jitWaitMessage != nil ? "正在等待 JIT 激活" : "正在激活 JIT 即时编译"
+            detail = jitWaitMessage ?? "JIT 可让 Windows 游戏在 iPad Pro 上全速转译运行，首次连接可能需要几秒钟。"
         case .prepare:
-            headline = (dockStatus ?? "Getting Steam ready").replacingOccurrences(of: "\u{2026}", with: "")
-            detail = "Before Steam starts, Porthole brings down your Steam Cloud saves and installs any shared files the game needs."
+            headline = (dockStatus ?? "正在准备 Steam 环境").replacingOccurrences(of: "\u{2026}", with: "")
+            detail = "启动 Steam 前，DeckPad 会自动检查云存档与 Steamworks 公共运行库；如网络受限将自动切换离线模式。"
         case .steam:
-            headline = "Starting Steam"
-            detail = "Valve's own Steam client runs inside Porthole. It checks that you own the game before it opens."
+            headline = "正在启动 Steam 客户端"
+            detail = "Valve 官方 Steam 客户端正在 DeckPad 内部启动，用于核验游戏授权并加载运行环境。"
         case .signIn:
-            headline = launchHold ? "Steam won't start the game yet" : "Signing in to Steam"
-            detail = launchHold ? (dockStatus ?? "Steam needs this game's files to be up to date first.") : "Steam is confirming your licence for this game."
+            headline = launchHold ? "Steam 暂未启动该游戏" : "正在登录并核验 Steam 授权"
+            detail = launchHold ? (dockStatus ?? "Steam 需要先完成公共运行库或游戏文件校验。") : (dockStatus ?? "正在核验你的 Steam 账号与游戏授权。")
         case .load:
-            headline = "Loading the game"
-            detail = "The first start of a game can take a few minutes while it builds its caches. The screen stays here until the game's window appears."
+            headline = "正在加载游戏"
+            detail = dockStatus ?? "首次启动会编译 Metal 着色器，可能需要 1～3 分钟，期间黑屏属正常现象，窗口就绪后会自动进入。"
         }
-        var chips = [LaunchSettingChip(symbol: steam ? "shield.checkered" : "play.fill", text: steam ? "Through Steam" : "Run directly"),
+        var chips = [LaunchSettingChip(symbol: steam ? "shield.checkered" : "play.fill", text: steam ? "通过 Steam" : "直接运行"),
                      LaunchSettingChip(symbol: "display", text: activeSettings.displaySize.text),
                      LaunchSettingChip(symbol: "bolt.fill", text: activeSettings.power.title)]
         if activeSettings.swapMB > 0 { chips.append(LaunchSettingChip(symbol: "internaldrive", text: "Swap \(activeSettings.swapMB / 1024) GB")) }
